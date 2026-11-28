@@ -146,10 +146,21 @@ def _token_set(result: dict, refresh_token: str | None = None) -> TokenSet:
     )
 
 
+def normalize_username(raw: str) -> str:
+    """Drivers sign in with a mobile number, coordinators with an email."""
+    raw = (raw or "").strip()
+    if "@" in raw:
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", raw):
+            raise AuthError("Enter a valid email address.", 400)
+        return raw.lower()
+    return normalize_phone(raw)
+
+
 def login(phone: str, password: str) -> dict:
     """Returns {'tokens': TokenSet} on success, or
-    {'challenge': 'NEW_PASSWORD_REQUIRED', 'session': ..., 'username': ...}."""
-    username = normalize_phone(phone)
+    {'challenge': 'NEW_PASSWORD_REQUIRED', 'session': ..., 'username': ...}.
+    `phone` may also be an email (coordinator accounts)."""
+    username = normalize_username(phone)
     if not password:
         raise AuthError("Enter your password.", 400)
     body = _cognito(
@@ -173,7 +184,7 @@ def login(phone: str, password: str) -> dict:
 
 
 def complete_new_password(username: str, session: str, new_password: str) -> TokenSet:
-    username = normalize_phone(username)
+    username = normalize_username(username)
     body = _cognito(
         "RespondToAuthChallenge",
         {
@@ -263,9 +274,11 @@ def verify_id_token(token: str) -> dict:
 
     if claims.get("token_use") != "id":
         raise AuthError("Invalid session.", 401)
-    if not claims.get("custom:driver_id"):
-        raise AuthError("This account is not linked to a driver. Contact operations.", 403)
     return claims
+
+
+def is_coordinator(claims: dict) -> bool:
+    return config.COORDINATOR_GROUP in (claims.get("cognito:groups") or [])
 
 
 # ---------------------------------------------------------------------------
@@ -290,21 +303,43 @@ def _token_from_request(request: Request) -> str | None:
     return None
 
 
+def _claims_from_request(request: Request) -> dict:
+    token = _token_from_request(request)
+    if not token:
+        raise HTTPException(status_code=401, detail="Not signed in.")
+    try:
+        return verify_id_token(token)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+
+
+@dataclass
+class Coordinator:
+    username: str
+    name: str
+
+
+def current_coordinator(request: Request) -> Coordinator:
+    """Members of the Cognito 'coordinators' group only."""
+    claims = _claims_from_request(request)
+    if not is_coordinator(claims):
+        raise HTTPException(status_code=403, detail="Coordinator access only.")
+    return Coordinator(
+        username=claims.get("email") or claims.get("cognito:username", claims["sub"]),
+        name=claims.get("name") or claims.get("email") or "coordinator",
+    )
+
+
 def current_driver(request: Request) -> Driver:
     """Resolve the logged-in driver or raise 401/403. The driver_id comes ONLY
     from the verified token, never from the request body or URL."""
     from app.db import get_connection
     from app.service import get_driver_profile
 
-    token = _token_from_request(request)
-    if not token:
-        raise HTTPException(status_code=401, detail="Not signed in.")
-    try:
-        claims = verify_id_token(token)
-    except AuthError as exc:
-        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
-
-    driver_id = claims["custom:driver_id"]
+    claims = _claims_from_request(request)
+    driver_id = claims.get("custom:driver_id")
+    if not driver_id:
+        raise HTTPException(status_code=403, detail="This account is not linked to a driver. Contact operations.")
     conn = get_connection()
     try:
         profile = get_driver_profile(conn, driver_id)

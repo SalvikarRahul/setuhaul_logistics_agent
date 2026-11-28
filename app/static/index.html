@@ -323,7 +323,8 @@
     <div id="loginView" class="auth-view hidden">
       <form id="loginForm" class="auth-card" novalidate>
         <h1>Driver sign in</h1>
-        <p class="hint">Use the mobile number registered with SetuHaul operations.</p>
+        <p class="hint">Use the mobile number registered with SetuHaul operations.
+          Coordinators: <a href="/ops.html" style="color:var(--accent-2)">sign in to the console</a>.</p>
         <div class="field">
           <label for="phone">Mobile number</label>
           <div class="phone-input">
@@ -388,14 +389,9 @@ let pendingChallenge = null; // { phone, session } while a new password is requi
 
 const SENDER_ROW_CLASS = { DRIVER: 'driver', AGENT: 'agent', SYSTEM: 'system', OPERATIONS: 'system', WAREHOUSE: 'system' };
 
-// Two distinct chip sets, shown inline under the specific bot message they
-// answer: language first (the bot's opening message asks only this), then
-// issue chips under the bot's second message (the grounded greeting that
-// asks what's going on). Never both at once, never pinned to the composer.
-const LANGUAGE_CHIPS = [
-  { label: 'English', text: 'Please continue in English' },
-  { label: 'हिंदी', text: 'हिंदी में बात करें' },
-];
+// Quick-reply chips under the bot's opening (grounded) greeting. Language is
+// detected server-side from what the driver writes, so there is no language
+// question any more.
 const ISSUE_CHIPS = [
   { label: '🔧 Vehicle breakdown', text: 'My vehicle broke down' },
   { label: '🚦 Stuck in traffic', text: "I'm stuck in traffic and running late" },
@@ -423,6 +419,7 @@ function setSignedIn(me) {
 }
 
 function showLogin(message) {
+  stopPolling();
   setSignedIn(null);
   setEscalated(false);
   clearError();
@@ -436,9 +433,11 @@ function showLogin(message) {
 }
 
 async function enterChat(me) {
+  if (me.role === 'coordinator') { window.location.href = '/ops.html'; return; }
   setSignedIn(me);
   showView('chatView');
   await loadHistory(me);
+  startPolling();
   msgEl.focus();
 }
 
@@ -642,14 +641,51 @@ function addInlineChips(afterRow, chips, kind) {
   scrollToBottom();
 }
 
-// The bot's opening message (turn 1) only asks language; its second message
-// (turn 2) is the grounded greeting asking what's going on. Map that onto
-// driverMessageCount so the right chip set (cyan for language, amber for
-// issue) lands under the right bubble.
+// Issue chips go under the bot's first reply (the grounded greeting).
 function attachChipsForTurn(row, lastSender) {
   if (lastSender !== 'AGENT') return;
-  if (driverMessageCount === 1) addInlineChips(row, LANGUAGE_CHIPS, 'lang');
-  else if (driverMessageCount === 2) addInlineChips(row, ISSUE_CHIPS, 'issue');
+  if (driverMessageCount === 1) addInlineChips(row, ISSUE_CHIPS, 'issue');
+}
+
+// Proactive messages (e.g. "your slot is at risk", "operations moved your
+// slot") are written into the thread server-side, so poll for them.
+let renderedCount = 0;
+let renderedThread = null;
+let pollTimer = null;
+let inFlight = false;
+
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(pollHistory, 15000);
+}
+function stopPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = null;
+}
+
+async function pollHistory() {
+  if (inFlight || document.hidden || $('chatView').classList.contains('hidden')) return;
+  try {
+    const res = await api('/chat/history');
+    if (!res.ok) return;
+    const data = await res.json();
+    const msgs = data.messages || [];
+    if (data.thread_id !== renderedThread) {
+      // e.g. operations opened a new thread with a proactive message: show it whole.
+      logEl.innerHTML = '';
+      msgs.forEach(m => addMessage(m.sender_type, m.message_text));
+      renderedCount = msgs.length;
+      renderedThread = data.thread_id;
+      driverMessageCount = msgs.filter(m => m.sender_type === 'DRIVER').length;
+      setEscalated(data.thread_status === 'ESCALATED');
+      return;
+    }
+    const fresh = msgs.slice(renderedCount).filter(m => m.sender_type !== 'DRIVER');
+    fresh.forEach(m => addMessage(m.sender_type, m.message_text));
+    renderedCount = msgs.length;
+    renderedThread = data.thread_id;
+    setEscalated(data.thread_status === 'ESCALATED');
+  } catch (_) { /* transient; try again next tick */ }
 }
 
 async function loadHistory(me) {
@@ -660,6 +696,8 @@ async function loadHistory(me) {
     const res = await api('/chat/history');
     if (!res.ok) throw new Error('history request failed');
     const data = await res.json();
+    renderedCount = (data.messages || []).length;
+    renderedThread = data.thread_id;
     if (!data.messages || data.messages.length === 0) {
       const first = (me?.driver_name || '').split(' ')[0];
       renderEmptyState(`Namaste${first ? ' ' + first : ''} 👋  Say hi to get started.`);
@@ -678,20 +716,27 @@ async function loadHistory(me) {
 async function sendToBackend(text) {
   driverMessageCount += 1;
   sendBtn.disabled = true;
+  inFlight = true;
   addTypingIndicator();
   try {
     const res = await postJson('/chat', { message: text });
     removeTypingIndicator();
-    if (!res.ok) return showError(await errorDetail(res));
+    if (!res.ok) {
+      if (res.status === 429) return showError('You are sending messages too fast. Please wait a moment.');
+      return showError(await errorDetail(res));
+    }
     const data = await res.json();
     const row = addMessage('AGENT', data.reply);
     setEscalated(data.escalated);
     attachChipsForTurn(row, 'AGENT');
+    if (data.thread_id !== renderedThread) { renderedThread = data.thread_id; renderedCount = 0; }
+    renderedCount += 2;  // the driver's message and this reply
   } catch (err) {
     removeTypingIndicator();
     if (err.message !== 'unauthenticated') showError('Network error. Is the server running?');
   } finally {
     sendBtn.disabled = false;
+    inFlight = false;
   }
 }
 

@@ -383,6 +383,183 @@ def cancel_hold(conn: sqlite3.Connection, hold_id: str) -> None:
 # Appointment (REQUESTED -> CONFIRMED). The only writer of `appointments`.
 # ---------------------------------------------------------------------------
 
+EXTENSION_BLOCK_PREFIX = "Extended unload for "
+
+
+def _slot_incompatibility(c: sqlite3.Connection, shipment_id: str, slot_id: str) -> str | None:
+    """Hard compatibility check at booking time (defence in depth: the LLM only
+    ever sees slots from the scheduler, but a booking must never depend on that)."""
+    row = c.execute(
+        """
+        SELECT s.destination_facility_id, s.required_dock_type, s.temperature_control_required,
+               s.load_weight_kg, sl.facility_id, sl.slot_status, d.dock_type, d.supports_refrigerated,
+               d.max_vehicle_weight_kg, d.dock_status,
+               (SELECT rule_value FROM facility_rules r WHERE r.facility_id = sl.facility_id
+                  AND r.rule_type = 'HEAVY_DOCK_REQUIRED_KG' AND r.active_flag = 1) AS heavy_kg
+        FROM shipments s, appointment_slots sl JOIN docks d ON d.dock_id = sl.dock_id
+        WHERE s.shipment_id = ? AND sl.slot_id = ?
+        """,
+        (shipment_id, slot_id),
+    ).fetchone()
+    if row is None:
+        return None  # unknown ids are reported by the callers' own lookups
+    if row["slot_status"] != "OPEN":
+        return f"slot is {row['slot_status']}"
+    if row["facility_id"] != row["destination_facility_id"]:
+        return "slot is at a different facility than the shipment's destination"
+    if row["dock_status"] != "ACTIVE":
+        return f"dock is {row['dock_status']}"
+    need = row["required_dock_type"]
+    if row["heavy_kg"] and row["load_weight_kg"] > int(row["heavy_kg"]):
+        need = "HEAVY"
+    if need != "ANY" and row["dock_type"] != need:
+        return f"shipment needs a {need} dock, slot is on a {row['dock_type']} dock"
+    if row["temperature_control_required"] and not row["supports_refrigerated"]:
+        return "temperature-controlled load needs a refrigerated dock"
+    if row["max_vehicle_weight_kg"] < row["load_weight_kg"]:
+        return "load is heavier than the dock's limit"
+    return None
+
+
+def _continuation_needed(c: sqlite3.Connection, shipment_id: str, slot_id: str) -> str | None:
+    """If the unload doesn't fit in this slot, return the back-to-back slot on
+    the same dock that must also be taken; raise if that slot isn't free."""
+    row = c.execute(
+        """
+        SELECT s.expected_unload_min, sl.dock_id, sl.slot_start_ts, sl.slot_end_ts,
+               (julianday(sl.slot_end_ts) - julianday(sl.slot_start_ts)) * 1440 AS len_min
+        FROM shipments s, appointment_slots sl WHERE s.shipment_id = ? AND sl.slot_id = ?
+        """,
+        (shipment_id, slot_id),
+    ).fetchone()
+    if row is None or row["len_min"] + 0.5 >= row["expected_unload_min"]:
+        return None
+    nxt = c.execute(
+        f"""
+        SELECT sl.slot_id, sl.slot_status, sl.slot_end_ts,
+               (SELECT 1 FROM appointments a WHERE a.slot_id = sl.slot_id
+                  AND a.appointment_status IN {ACTIVE_APPOINTMENT_STATUSES}) AS occupied,
+               (SELECT 1 FROM slot_holds h WHERE h.slot_id = sl.slot_id AND h.hold_status = 'ACTIVE'
+                  AND h.shipment_id != ?) AS held
+        FROM appointment_slots sl WHERE sl.dock_id = ? AND sl.slot_start_ts = ?
+        """,
+        (shipment_id, row["dock_id"], row["slot_end_ts"]),
+    ).fetchone()
+    total = row["len_min"] + (
+        (datetime.fromisoformat(nxt["slot_end_ts"]) - datetime.fromisoformat(row["slot_end_ts"])).total_seconds() / 60
+        if nxt else 0
+    )
+    if nxt is None or nxt["slot_status"] != "OPEN" or nxt["occupied"] or nxt["held"] or total + 0.5 < row["expected_unload_min"]:
+        raise SlotUnavailable(
+            f"{slot_id} is too short for a {row['expected_unload_min']}-min unload and the next slot on that dock isn't free"
+        )
+    return nxt["slot_id"]
+
+
+def _release_continuation(c: sqlite3.Connection, appointment_id: str) -> None:
+    row = c.execute(
+        "SELECT continuation_slot_id FROM appointments WHERE appointment_id = ?", (appointment_id,)
+    ).fetchone()
+    if row and row["continuation_slot_id"]:
+        c.execute(
+            "UPDATE appointment_slots SET slot_status = 'OPEN', block_reason = NULL "
+            "WHERE slot_id = ? AND block_reason LIKE ?",
+            (row["continuation_slot_id"], EXTENSION_BLOCK_PREFIX + "%"),
+        )
+
+
+def book_in_transaction(
+    c: sqlite3.Connection,
+    shipment_id: str,
+    slot_id: str,
+    booking_source: str,
+    now: str,
+    hold_id: str | None = None,
+) -> dict:
+    """Book (or rebook) inside an already-open transaction. Shared by
+    request_appointment and coordinator swaps, which must move two trucks atomically."""
+    if hold_id is not None:
+        hold = c.execute("SELECT * FROM slot_holds WHERE hold_id = ?", (hold_id,)).fetchone()
+        if hold is None:
+            raise HoldNotFound(hold_id)
+        if hold["hold_status"] != "ACTIVE":
+            raise HoldNotActive(f"{hold_id} is {hold['hold_status']}")
+        if hold["slot_id"] != slot_id or hold["shipment_id"] != shipment_id:
+            raise HoldMismatch(hold_id)
+
+    if c.execute("SELECT 1 FROM appointment_slots WHERE slot_id = ?", (slot_id,)).fetchone() is None:
+        raise SlotNotFound(slot_id)
+    problem = _slot_incompatibility(c, shipment_id, slot_id)
+    if problem:
+        raise SlotUnavailable(f"{slot_id}: {problem}")
+
+    # Supersede any existing active appointment for this shipment so the
+    # unique-per-shipment index doesn't reject the new insert.
+    old = c.execute(
+        f"""
+        SELECT appointment_id FROM appointments
+        WHERE shipment_id = ? AND is_current = 1
+          AND appointment_status IN {ACTIVE_APPOINTMENT_STATUSES}
+        """,
+        (shipment_id,),
+    ).fetchone()
+    if old is not None:
+        c.execute(
+            """
+            UPDATE appointments
+            SET appointment_status = 'CANCELLED', is_current = 0,
+                cancelled_at = ?, cancellation_reason = 'RESCHEDULED', updated_at = ?
+            WHERE appointment_id = ?
+            """,
+            (now, now, old["appointment_id"]),
+        )
+        _release_continuation(c, old["appointment_id"])
+
+    appointment_id = new_id("APT")
+    try:
+        # The unique index on active appointments per slot decides any race,
+        # so this insert happens before the extension-slot logic below.
+        c.execute(
+            """
+            INSERT INTO appointments
+                (appointment_id, shipment_id, slot_id, appointment_status,
+                 booking_source, is_current, booked_at, replaced_appointment_id, updated_at)
+            VALUES (?, ?, ?, 'PENDING_CONFIRMATION', ?, 1, ?, ?, ?)
+            """,
+            (
+                appointment_id, shipment_id, slot_id, booking_source, now,
+                old["appointment_id"] if old else None, now,
+            ),
+        )
+    except sqlite3.IntegrityError as exc:
+        # ux_active_appointment_per_slot fired: someone else's transaction
+        # committed a PENDING_CONFIRMATION/CONFIRMED/IN_PROGRESS row first.
+        raise AppointmentConflict(f"slot {slot_id} was just taken") from exc
+
+    continuation = _continuation_needed(c, shipment_id, slot_id)
+    if continuation:
+        c.execute(
+            "UPDATE appointment_slots SET slot_status = 'BLOCKED', block_reason = ? WHERE slot_id = ?",
+            (f"{EXTENSION_BLOCK_PREFIX}{shipment_id} ({appointment_id})", continuation),
+        )
+        c.execute(
+            "UPDATE appointments SET continuation_slot_id = ? WHERE appointment_id = ?",
+            (continuation, appointment_id),
+        )
+
+    if hold_id is not None:
+        c.execute("UPDATE slot_holds SET hold_status = 'CONVERTED' WHERE hold_id = ?", (hold_id,))
+
+    return {
+        "appointment_id": appointment_id,
+        "shipment_id": shipment_id,
+        "slot_id": slot_id,
+        "continuation_slot_id": continuation,
+        "replaced_appointment_id": old["appointment_id"] if old else None,
+        "appointment_status": "PENDING_CONFIRMATION",
+    }
+
+
 def request_appointment(
     conn: sqlite3.Connection,
     shipment_id: str,
@@ -393,69 +570,7 @@ def request_appointment(
     with transaction(conn) as c:
         now = now_iso()
         _expire_stale_holds(c, now)
-
-        if hold_id is not None:
-            hold = c.execute(
-                "SELECT * FROM slot_holds WHERE hold_id = ?", (hold_id,)
-            ).fetchone()
-            if hold is None:
-                raise HoldNotFound(hold_id)
-            if hold["hold_status"] != "ACTIVE":
-                raise HoldNotActive(f"{hold_id} is {hold['hold_status']}")
-            if hold["slot_id"] != slot_id or hold["shipment_id"] != shipment_id:
-                raise HoldMismatch(hold_id)
-
-        # Supersede any existing active appointment for this shipment so the
-        # unique-per-shipment index doesn't reject the new insert.
-        old = c.execute(
-            f"""
-            SELECT appointment_id FROM appointments
-            WHERE shipment_id = ? AND is_current = 1
-              AND appointment_status IN {ACTIVE_APPOINTMENT_STATUSES}
-            """,
-            (shipment_id,),
-        ).fetchone()
-        if old is not None:
-            c.execute(
-                """
-                UPDATE appointments
-                SET appointment_status = 'CANCELLED', is_current = 0,
-                    cancelled_at = ?, cancellation_reason = 'RESCHEDULED', updated_at = ?
-                WHERE appointment_id = ?
-                """,
-                (now, now, old["appointment_id"]),
-            )
-
-        appointment_id = new_id("APT")
-        try:
-            c.execute(
-                """
-                INSERT INTO appointments
-                    (appointment_id, shipment_id, slot_id, appointment_status,
-                     booking_source, is_current, booked_at, replaced_appointment_id, updated_at)
-                VALUES (?, ?, ?, 'PENDING_CONFIRMATION', ?, 1, ?, ?, ?)
-                """,
-                (
-                    appointment_id, shipment_id, slot_id, booking_source, now,
-                    old["appointment_id"] if old else None, now,
-                ),
-            )
-        except sqlite3.IntegrityError as exc:
-            # ux_active_appointment_per_slot fired: someone else's transaction
-            # committed a PENDING_CONFIRMATION/CONFIRMED/IN_PROGRESS row first.
-            raise AppointmentConflict(f"slot {slot_id} was just taken") from exc
-
-        if hold_id is not None:
-            c.execute(
-                "UPDATE slot_holds SET hold_status = 'CONVERTED' WHERE hold_id = ?", (hold_id,)
-            )
-
-        return {
-            "appointment_id": appointment_id,
-            "shipment_id": shipment_id,
-            "slot_id": slot_id,
-            "appointment_status": "PENDING_CONFIRMATION",
-        }
+        return book_in_transaction(c, shipment_id, slot_id, booking_source, now, hold_id=hold_id)
 
 
 def get_appointment_status(conn: sqlite3.Connection, shipment_id: str) -> dict | None:

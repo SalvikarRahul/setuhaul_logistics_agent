@@ -17,4 +17,13 @@ def db_path(tmp_path, monkeypatch):
     test_db = tmp_path / "test.db"
     shutil.copyfile(BASE_DB, test_db)
     monkeypatch.setenv("SETUHAUL_DB_PATH", str(test_db))
+
+    from app.db import get_connection
+    from app.migrations import apply_migrations
+
+    conn = get_connection()
+    try:
+        apply_migrations(conn)
+    finally:
+        conn.close()
     return test_db

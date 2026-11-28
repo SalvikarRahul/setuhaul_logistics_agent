@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SetuHaul Coordinator Console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%93%8B%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0a0e1a; --panel: #10162a; --panel-2: #1a2140; --border: #2b3560;
+    --text: #eef1fb; --muted: #98a2d4; --accent: #6366f1; --accent-2: #22d3ee;
+    --header-grad: linear-gradient(135deg, #6366f1 0%, #7c3aed 55%, #22d3ee 100%);
+    --crit: #ff7aa2; --crit-bg: #3a1522; --high: #fb923c; --high-bg: rgba(251,146,60,.14);
+    --ok: #34d399; --ok-bg: rgba(52,211,153,.12); --warn: #f0c674;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f0f2fc; --panel: #ffffff; --panel-2: #f1f2fd; --border: #dde1f7;
+      --text: #181c34; --muted: #5c6491; --accent: #4f46e5; --accent-2: #0891b2;
+      --header-grad: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #0891b2 100%);
+      --crit: #c0265a; --crit-bg: #ffe4ec; --high: #c2410c; --high-bg: rgba(234,88,12,.09);
+      --ok: #059669; --ok-bg: rgba(5,150,105,.09); --warn: #8a6300;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { background-image: var(--header-grad); color: #fff; padding: 14px 20px;
+           display: flex; align-items: center; gap: 12px; }
+  header .title { font-weight: 700; font-size: 16px; }
+  header .sub { opacity: .85; font-size: 12px; }
+  header .who { margin-left: auto; font-size: 13px; font-weight: 600; }
+  header button { background: none; border: 1px solid rgba(255,255,255,.4); color: #fff;
+                  border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 12px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 18px 20px 60px; }
+  .hidden { display: none !important; }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+  nav button { background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+               border-radius: 999px; padding: 7px 14px; cursor: pointer; font-weight: 600; font-size: 13px; }
+  nav button.active { color: #fff; background-image: linear-gradient(135deg, var(--accent), var(--accent-2)); border-color: transparent; }
+  nav .count { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 999px;
+               background: rgba(255,255,255,.2); font-size: 11px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
+  select, input[type=text], input[type=email], input[type=password], input[type=datetime-local] {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 10px; font: inherit; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; }
+  .card h3 { margin: 0 0 4px; font-size: 15px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .meta { color: var(--muted); font-size: 12.5px; }
+  .pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; letter-spacing: .02em; }
+  .p-CRITICAL { background: var(--crit-bg); color: var(--crit); }
+  .p-HIGH { background: var(--high-bg); color: var(--high); }
+  .p-NORMAL, .p-LOW { background: var(--panel-2); color: var(--muted); }
+  .p-ok { background: var(--ok-bg); color: var(--ok); }
+  .reasons { margin: 6px 0 8px; padding-left: 18px; }
+  .reasons li { margin: 2px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .warn { color: var(--warn); font-size: 12px; }
+  button.act { background-image: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border: none;
+               border-radius: 8px; padding: 6px 12px; cursor: pointer; font-weight: 600; font-size: 12.5px; }
+  button.ghost { background: none; color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+                 padding: 6px 12px; cursor: pointer; font-size: 12.5px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 10px 0 16px; }
+  .metric { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .metric .k { color: var(--muted); font-size: 12px; }
+  .metric .v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .metric .d { font-size: 12px; }
+  .better { color: var(--ok); } .worse { color: var(--crit); }
+  .empty { color: var(--muted); padding: 24px; text-align: center; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel);
+           border: 1px solid var(--border); border-radius: 10px; padding: 10px 16px; box-shadow: 0 6px 30px rgba(0,0,0,.25); }
+  .toast.err { border-color: var(--crit); color: var(--crit); }
+  .login { max-width: 360px; margin: 60px auto; display: flex; flex-direction: column; gap: 12px; }
+  .login h1 { margin: 0; font-size: 20px; }
+  .login label { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .login input { width: 100%; padding: 11px 12px; font-size: 15px; }
+  .login .err { color: var(--crit); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="title">SetuHaul</span><span class="sub">Coordinator console</span>
+  <span id="who" class="who hidden"></span>
+  <button id="signOut" class="hidden" type="button">Sign out</button>
+</header>
+
+<main>
+  <form id="loginForm" class="login hidden" novalidate>
+    <h1>Coordinator sign in</h1>
+    <div><label for="email">Email</label><input id="email" type="email" autocomplete="username" required></div>
+    <div><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required></div>
+    <div id="loginErr" class="err hidden" role="alert"></div>
+    <button class="act" type="submit" id="loginBtn" style="padding:11px">Sign in</button>
+    <p class="meta">Drivers: use the <a href="/" style="color:var(--accent-2)">driver chat</a>.</p>
+  </form>
+
+  <section id="app" class="hidden">
+    <nav id="tabs">
+      <button data-tab="risk" class="active">At risk<span class="count" id="c-risk">·</span></button>
+      <button data-tab="plan">Facility plan</button>
+      <button data-tab="proposals">Swap approvals<span class="count" id="c-proposals">·</span></button>
+      <button data-tab="escalations">Escalations<span class="count" id="c-escalations">·</span></button>
+      <button data-tab="exceptions">Driver reports<span class="count" id="c-exceptions">·</span></button>
+    </nav>
+
+    <div class="toolbar">
+      <label>Facility <select id="facility"><option value="">All</option></select></label>
+      <label id="asOfWrap">As of <input id="asOf" type="datetime-local" step="300"></label>
+      <button class="ghost" id="refresh" type="button">Refresh</button>
+      <span id="loaded" class="meta"></span>
+    </div>
+
+    <div id="tab-risk"></div>
+    <div id="tab-plan" class="hidden"></div>
+    <div id="tab-proposals" class="hidden"></div>
+    <div id="tab-escalations" class="hidden"></div>
+    <div id="tab-exceptions" class="hidden"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let current = 'risk';
+
+// Build DOM safely: every string goes in as textContent, never innerHTML.
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    n.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return n;
+}
+const hhmm = (ts) => (ts ? ts.slice(11, 16) : '—');
+const pri = (p) => el('span', { class: `pill p-${p}` }, p);
+
+function toast(text, isErr) {
+  const t = el('div', { class: 'toast' + (isErr ? ' err' : '') }, text);
+  document.body.append(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { credentials: 'same-origin', ...opts });
+  if (res.status === 401) {
+    const s = await (await fetch('/auth/session', { credentials: 'same-origin' })).json().catch(() => ({}));
+    if (s.authenticated && s.role === 'coordinator') return api(path, opts);
+    showLogin('Your session has expired. Please sign in again.');
+    throw new Error('unauthenticated');
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof body.detail === 'string' ? body.detail : `Request failed (${res.status})`);
+  return body;
+}
+const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+
+// ---------------------------------------------------------------- auth
+function showLogin(msg) {
+  $('app').classList.add('hidden'); $('who').classList.add('hidden'); $('signOut').classList.add('hidden');
+  $('loginForm').classList.remove('hidden');
+  $('loginErr').textContent = msg || ''; $('loginErr').classList.toggle('hidden', !msg);
+  $('email').focus();
+}
+async function enter(me) {
+  if (me.role !== 'coordinator') { showLogin('This account is not a coordinator. Drivers use the driver chat.'); return; }
+  $('loginForm').classList.add('hidden'); $('app').classList.remove('hidden');
+  $('who').textContent = me.name || me.username; $('who').classList.remove('hidden'); $('signOut').classList.remove('hidden');
+  const facs = await api('/ops/facilities');
+  const sel = $('facility');
+  sel.replaceChildren(el('option', { value: '' }, 'All facilities'), ...facs.map(f => el('option', { value: f.facility_id }, `${f.facility_name} (${f.city})`)));
+  await refreshAll();
+}
+$('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('loginBtn').disabled = true;
+  try {
+    const res = await fetch('/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: $('email').value.trim(), password: $('pw').value }) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return showLogin(body.detail || 'Sign-in failed.');
+    if (body.challenge) return showLogin('A new password is required: set it once in the driver page sign-in, then come back.');
+    $('pw').value = '';
+    await enter(body);
+  } catch (_) { showLogin('Network error. Is the server running?'); }
+  finally { $('loginBtn').disabled = false; }
+});
+$('signOut').addEventListener('click', async () => { await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }); showLogin(); });
+
+// ---------------------------------------------------------------- tabs
+$('tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-tab]'); if (!b) return;
+  current = b.dataset.tab;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x === b));
+  ['risk', 'plan', 'proposals', 'escalations', 'exceptions'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== current));
+  $('asOfWrap').classList.toggle('hidden', current !== 'risk');
+  render(current);
+});
+$('refresh').addEventListener('click', refreshAll);
+$('facility').addEventListener('change', () => render(current));
+$('asOf').addEventListener('change', () => render('risk'));
+
+async function refreshAll() {
+  await Promise.all(['risk', 'proposals', 'escalations', 'exceptions'].map(t => render(t, t !== current)));
+  if (current === 'plan') await render('plan');
+  $('loaded').textContent = 'Updated ' + new Date().toLocaleTimeString();
+}
+
+function asOfParam() {
+  const v = $('asOf').value;
+  return v ? v + ':00+05:30' : '';
+}
+
+async function render(tab, countOnly) {
+  try {
+    if (tab === 'risk') return renderRisk(countOnly);
+    if (tab === 'plan') return renderPlan();
+    if (tab === 'proposals') return renderProposals(countOnly);
+    if (tab === 'escalations') return renderEscalations(countOnly);
+    if (tab === 'exceptions') return renderExceptions(countOnly);
+  } catch (err) { if (err.message !== 'unauthenticated') toast(err.message, true); }
+}
+
+// ---------------------------------------------------------------- at risk
+async function renderRisk(countOnly) {
+  const q = new URLSearchParams();
+  if ($('facility').value) q.set('facility_id', $('facility').value);
+  if (asOfParam()) q.set('as_of', asOfParam());
+  const items = await api('/ops/at-risk?' + q);
+  $('c-risk').textContent = items.length;
+  if (countOnly) return;
+  const box = $('tab-risk');
+  if (!items.length) return box.replaceChildren(el('div', { class: 'empty' }, 'No appointments at risk.'));
+  box.replaceChildren(...items.map(it => el('div', { class: 'card' },
+    el('h3', {}, it.shipment_id, pri(it.priority_code),
+      it.driver_notified ? el('span', { class: 'pill p-ok' }, 'driver notified') : null),
+    el('div', { class: 'meta' }, `${it.driver_id} · ${it.facility_id} · booked ${hhmm(it.slot_start_ts)} on ${it.planned_dock_code} · ETA ${hhmm(it.effective_eta_ts)} · ${it.current_status}`),
+    el('ul', { class: 'reasons' }, it.risk_reasons.map(r => el('li', {}, r))),
+    it.suggestions.length
+      ? el('table', {}, el('tr', {}, el('th', {}, 'Best options'), el('th', {}, 'Dock'), el('th', {}, 'Wait'), el('th', {}, 'Notes'), el('th', {})),
+          it.suggestions.map(s => el('tr', {},
+            el('td', {}, `${hhmm(s.slot_start_ts)}–${hhmm(s.slot_end_ts)}`),
+            el('td', {}, `${s.dock_code} (${s.dock_type})`),
+            el('td', { class: 'num' }, `${s.wait_min} min`),
+            el('td', {}, s.reasons.slice(1).join('; '), s.warnings.map(w => el('div', { class: 'warn' }, '⚠ ' + w))),
+            el('td', {}, el('button', { class: 'act', onclick: (e) => book(e.target, it.shipment_id, s.slot_id) }, 'Book')),
+          )))
+      : el('div', { class: 'warn' }, 'No feasible slot today: handle manually (other facility, tomorrow, or manual override).'),
+    el('div', { class: 'row-actions' },
+      el('button', { class: 'ghost', disabled: it.driver_notified, onclick: (e) => notify(e.target, it.shipment_id) }, 'Message driver'),
+      ['CRITICAL', 'HIGH'].includes(it.priority_code)
+        ? el('button', { class: 'ghost', onclick: (e) => proposeSwap(e.target, it.shipment_id) }, 'Look for a priority swap') : null),
+  )));
+}
+
+async function book(btn, shipment_id, slot_id) {
+  if (!confirm(`Book ${shipment_id} into this slot?`)) return;
+  btn.disabled = true;
+  try { await post('/ops/book', { shipment_id, slot_id }); toast(`Booked ${shipment_id}.`); await refreshAll(); }
+  catch (err) { toast(err.message, true); btn.disabled = false; }
+}
+async function notify(btn, shipment_id) {
+  btn.disabled = true;
+  try {
+    const r = await post(`/ops/shipments/${encodeURIComponent(shipment_id)}/notify`);
+    toast(r.notified ? 'Message sent to the driver’s chat.' : r.reason, !r.notified);
+    await render('risk');
+  } catch (err) { toast(err.message, true); btn.disabled = false; }
+}
+async function proposeSwap(btn, shipment_id) {
+  btn.disabled = true;
+  try {
+    const r = await post(`/ops/shipments/${encodeURIComponent(shipment_id)}/swap-proposal`);
+    toast(r.proposed ? 'Swap proposed. Review it under “Swap approvals”.' : r.reason, !r.proposed);
+    await render('proposals', current !== 'proposals');
+  } catch (err) { toast(err.message, true); }
+  btn.disabled = false;
+}
+
+// ---------------------------------------------------------------- plan
+async function renderPlan() {
+  const box = $('tab-plan');
+  const fac = $('facility').value;
+  if (!fac) return box.replaceChildren(el('div', { class: 'empty' }, 'Pick a facility to plan.'));
+  const { plan, baseline } = await api(`/ops/facilities/${encodeURIComponent(fac)}/plan`);
+  const m = plan.metrics, b = baseline.metrics;
+  const metric = (k, label, lowerIsBetter = true) => {
+    const diff = m[k] - b[k];
+    const cls = diff === 0 ? '' : ((diff < 0) === lowerIsBetter ? 'better' : 'worse');
+    return el('div', { class: 'metric' }, el('div', { class: 'k' }, label), el('div', { class: 'v' }, m[k]),
+      el('div', { class: 'd ' + cls }, diff === 0 ? 'same as first-come-first-served' : `${diff > 0 ? '+' : ''}${Math.round(diff * 10) / 10} vs first-come-first-served`));
+  };
+  box.replaceChildren(
+    el('p', { class: 'meta' }, 'Trucks with no appointment or an at-risk one, assigned by priority then ETA. Nothing is booked until you click Book.'),
+    el('div', { class: 'metrics' },
+      metric('assigned', 'Trucks placed', false), metric('unassigned', 'No slot found'),
+      metric('priority_weighted_wait', 'Priority-weighted wait (min)'), metric('avg_wait_critical_high_min', 'Avg wait, CRITICAL+HIGH (min)'),
+      metric('next_load_conflicts', 'Next-load conflicts'), metric('specialised_dock_misuse', 'Reefer/heavy dock misuse')),
+    plan.assignments.length
+      ? el('table', {}, el('tr', {}, ['Shipment', 'Priority', 'ETA', 'Proposed', 'Dock', 'Wait', 'Notes', ''].map(h => el('th', {}, h))),
+          plan.assignments.map(a => el('tr', {},
+            el('td', {}, a.shipment_id, el('div', { class: 'meta' }, a.driver_id)), el('td', {}, pri(a.priority_code)),
+            el('td', {}, hhmm(a.effective_eta_ts)), el('td', {}, `${hhmm(a.slot_start_ts)}–${hhmm(a.slot_end_ts)}`),
+            el('td', {}, a.dock_code), el('td', { class: 'num' }, `${a.wait_min} min`),
+            el('td', {}, a.reasons.slice(1).join('; '), a.warnings.map(w => el('div', { class: 'warn' }, '⚠ ' + w))),
+            el('td', {}, el('button', { class: 'act', onclick: (e) => book(e.target, a.shipment_id, a.slot_id) }, 'Book')))))
+      : el('div', { class: 'empty' }, 'Nothing to re-plan at this facility.'),
+    plan.unassigned.length ? el('div', { class: 'card' }, el('h3', {}, 'Needs manual handling'),
+      plan.unassigned.map(u => el('div', {}, `${u.shipment_id} (${u.priority_code}): ${u.reason}`))) : null,
+  );
+}
+
+// ---------------------------------------------------------------- proposals
+async function renderProposals(countOnly) {
+  const items = await api('/ops/proposals');
+  $('c-proposals').textContent = items.length;
+  if (countOnly) return;
+  const box = $('tab-proposals');
+  if (!items.length) return box.replaceChildren(el('div', { class: 'empty' }, 'No swaps waiting for approval.'));
+  box.replaceChildren(...items.map(p => el('div', { class: 'card' },
+    el('h3', {}, `Give ${p.requesting_shipment_id} ${hhmm(p.requested_slot_start_ts)} on ${p.requested_dock_code}`),
+    el('div', {}, p.reason),
+    el('div', { class: 'meta' }, `Saves ${p.wait_saved_min} min · ${p.displaced_shipment_id} moves to ${hhmm(p.alternative_slot_start_ts)} on ${p.alternative_dock_code} (+${p.displaced_extra_wait_min} min) · proposed ${hhmm(p.created_at)}${p.source_thread_id ? ' by the agent' : ''}`),
+    el('div', { class: 'row-actions' },
+      el('button', { class: 'act', onclick: (e) => decide(e.target, p.proposal_id, true) }, 'Approve and move both trucks'),
+      el('button', { class: 'ghost', onclick: (e) => decide(e.target, p.proposal_id, false) }, 'Reject')),
+  )));
+}
+async function decide(btn, id, approve) {
+  const note = approve ? '' : (prompt('Reason for rejecting (optional)') || '');
+  btn.disabled = true;
+  try {
+    const r = await post(`/ops/proposals/${encodeURIComponent(id)}/${approve ? 'approve' : 'reject'}`, { note });
+    toast(`Proposal ${r.proposal_status.toLowerCase()}.`, r.proposal_status !== 'APPROVED' && approve);
+    await refreshAll();
+  } catch (err) { toast(err.message, true); btn.disabled = false; }
+}
+
+// ---------------------------------------------------------------- escalations / exceptions
+async function renderEscalations(countOnly) {
+  const items = await api('/ops/escalations');
+  $('c-escalations').textContent = items.length;
+  if (countOnly) return;
+  const box = $('tab-escalations');
+  if (!items.length) return box.replaceChildren(el('div', { class: 'empty' }, 'No escalated conversations.'));
+  box.replaceChildren(el('table', {}, el('tr', {}, ['Driver', 'Shipment', 'Reason', 'Last driver message', 'Language', 'Last activity'].map(h => el('th', {}, h))),
+    items.map(t => el('tr', {}, el('td', {}, t.driver_name, el('div', { class: 'meta' }, t.driver_id)),
+      el('td', {}, t.shipment_id || '—'), el('td', {}, (t.reason || '').replace(/^Escalated to operations: /, '')),
+      el('td', {}, t.last_driver_message || '—'), el('td', {}, t.preferred_language || '—'), el('td', {}, hhmm(t.last_activity))))));
+}
+async function renderExceptions(countOnly) {
+  const items = await api('/ops/exceptions');
+  $('c-exceptions').textContent = items.length;
+  if (countOnly) return;
+  const box = $('tab-exceptions');
+  if (!items.length) return box.replaceChildren(el('div', { class: 'empty' }, 'No open driver reports.'));
+  box.replaceChildren(el('table', {}, el('tr', {}, ['Severity', 'Shipment', 'Driver', 'Type', 'Delay', 'Declared ETA', 'Status', 'Note'].map(h => el('th', {}, h))),
+    items.map(x => el('tr', {}, el('td', {}, pri(x.severity_code)), el('td', {}, x.shipment_id || '—'), el('td', {}, x.driver_id),
+      el('td', {}, x.exception_type), el('td', { class: 'num' }, x.reported_delay_min != null ? `${x.reported_delay_min} min` : '—'),
+      el('td', {}, hhmm(x.declared_eta_ts)), el('td', {}, x.exception_status), el('td', {}, x.description)))));
+}
+
+// ---------------------------------------------------------------- boot
+(async function boot() {
+  try {
+    const s = await (await fetch('/auth/session', { credentials: 'same-origin' })).json();
+    if (s.authenticated) return enter(s);
+    showLogin(s.error || '');
+  } catch (_) { showLogin('Cannot reach the server.'); }
+})();
+</script>
+</body>
+</html>

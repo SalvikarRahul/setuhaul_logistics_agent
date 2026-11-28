@@ -3,7 +3,26 @@
 Working plan derived from [TODO.md](TODO.md). We go phase by phase. Each phase ends
 with tests passing and a commit.
 
-## Where the code stands today
+## Status (2026-11-28)
+
+| Phase | Status |
+|---|---|
+| 0. Secret hygiene | ✅ done |
+| 1. Cognito login | ✅ done, plus a coordinator role (Cognito group `coordinators`) |
+| 2. Language detection | ✅ done (`app/lang.py`, 12 languages, sticky per thread) |
+| 3. Scheduling engine | ✅ done (`app/scheduler.py`: ranking, at-risk, facility plan, FCFS baseline, swaps), plus the coordinator console `/ops.html`. CP-SAT is still optional. |
+| 4. Production layers | ✅ rate limits, PII redaction, retries, token budget, model routing, structured logs. Open: Cloudflare/API gateway, OpenTelemetry export, Postgres with row-level security. |
+| 5. Evaluation | ✅ `evals/` (scheduler vs FCFS; 30 agent scenarios, offline and live). Open: run the full `--live` eval before submission. |
+
+What changed from the original plan:
+- `GET /ops/reschedule-suggestions` became the `/ops/*` API plus a console.
+- Long unloads now book two back-to-back slots. This needed migration 002, because
+  75–90-minute unloads couldn't be rebooked into 60-minute slots at all.
+- Booking now validates dock compatibility.
+
+The table below is the **original** assessment, kept for reference.
+
+## Where the code stood at the start
 
 | Area | Current state | Gap |
 |---|---|---|

@@ -75,10 +75,12 @@ def test_token_signed_by_another_key_is_rejected():
         auth.verify_id_token(make_token(key=_OTHER_KEY))
 
 
-def test_token_without_driver_id_is_forbidden():
-    with pytest.raises(auth.AuthError) as exc:
-        auth.verify_id_token(make_token(**{"custom:driver_id": None}))
-    assert exc.value.status == 403
+def test_token_without_driver_id_cannot_use_driver_routes(client):
+    # A valid token with no driver_id (e.g. a coordinator) verifies fine...
+    assert "custom:driver_id" not in auth.verify_id_token(make_token(**{"custom:driver_id": None}))
+    # ...but is refused by every driver endpoint.
+    headers = {"Authorization": f"Bearer {make_token(**{'custom:driver_id': None})}"}
+    assert client.get("/chat/history", headers=headers).status_code == 403
 
 
 @pytest.mark.parametrize(
@@ -105,8 +107,11 @@ def test_normalize_phone_rejects_garbage():
 
 @pytest.fixture()
 def client(db_path):
-    from app.main import app
-    return TestClient(app)
+    from app import main
+
+    for limiter in (main.login_ip_limiter, main.login_user_limiter, main.chat_limiter):
+        limiter.reset()
+    return TestClient(main.app)
 
 
 def test_chat_requires_sign_in(client):
@@ -119,7 +124,7 @@ def test_me_and_history_use_identity_from_token(client):
     headers = {"Authorization": f"Bearer {make_token()}"}
     me = client.get("/auth/me", headers=headers)
     assert me.status_code == 200
-    assert me.json() == {"driver_id": "DRV001", "driver_name": "Rajesh Kumar"}
+    assert me.json() == {"role": "driver", "driver_id": "DRV001", "driver_name": "Rajesh Kumar"}
     assert client.get("/chat/history", headers=headers).status_code == 200
 
 
@@ -201,7 +206,7 @@ def test_session_probe_with_valid_cookie(client):
     client.cookies.set(auth.ID_COOKIE, make_token())
     res = client.get("/auth/session")
     assert res.status_code == 200
-    assert res.json() == {"authenticated": True, "driver_id": "DRV001", "driver_name": "Rajesh Kumar"}
+    assert res.json() == {"authenticated": True, "role": "driver", "driver_id": "DRV001", "driver_name": "Rajesh Kumar"}
 
 
 def test_session_probe_refreshes_expired_token(client, monkeypatch):
