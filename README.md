@@ -14,9 +14,6 @@ This service handles that workflow:
   appointments are about to be missed, message drivers, re-plan a
   facility, and approve priority swaps.
 
-Both sign in on one page (`/`). It explains the application and has a
-**Driver | Coordinator** sign-in card.
-
 An LLM (via OpenRouter) **only handles the conversation**. Everything
 that decides something is deterministic code you can test:
 
@@ -56,14 +53,13 @@ AWS_PROFILE=<admin-profile> venv/bin/python scripts/provision_coordinator.py --e
 venv/bin/python -m uvicorn app.main:app --reload
 ```
 
-Then open <http://127.0.0.1:8000/> and pick a tab:
-- **Driver:** e.g. `9000010001` with the driver password. You land in the chat (`/driver.html`).
-- **Coordinator:** the email you provisioned. You land in the console (`/ops.html`).
+- Driver chat: <http://127.0.0.1:8000/> (e.g. `9000010001` with the driver password)
+- Coordinator console: <http://127.0.0.1:8000/ops.html>
 
 ## Architecture
 
 ```
-index.html: about the app + sign-in card [ Driver | Coordinator ]
+Driver browser (index.html)                    Coordinator browser (ops.html)
    │ mobile + password                            │ email + password
    ▼                                              ▼
 POST /auth/login ──► Amazon Cognito InitiateAuth (server-side, SECRET_HASH)
@@ -98,9 +94,9 @@ SQLite: data/setuhaul_freight_operations.db (migrations applied at startup)
 - An [OpenRouter](https://openrouter.ai/) API key
 - An AWS account (Cognito) and an admin AWS CLI profile for the one-time
   account provisioning
-- The demo seed `data/setuhaul_seed.db` is committed. It's synthetic data
-  for **one day, 2026-08-04**: 2 facilities (Jaipur, Gurugram), 9 docks,
-  106 slots, 15 drivers and 21 shipments.
+- The seed database `data/setuhaul_freight_operations.db` is committed.
+  It's synthetic demo data for **one day, 2026-08-04**: 2 facilities
+  (Jaipur, Gurugram), 9 docks, 106 slots, 15 drivers and 21 shipments.
 
 ### 1. Virtualenv
 
@@ -145,20 +141,9 @@ cp .env.example .env
 
 ### 3. Database and migrations
 
-Nothing to run. There are two files:
-
-| File | Git | Role |
-|---|---|---|
-| `data/setuhaul_seed.db` | committed | Pristine demo data. Never written to. Tests and evals copy it. |
-| `data/setuhaul_freight_operations.db` | **ignored** | The working DB the app writes (chats, bookings, swaps). Created from the seed on first start. |
-
-At startup the app creates the working DB if it's missing, then applies
-any pending `data/migration_*.sql`. Migrations are recorded in
-`schema_migrations`, so each runs exactly once.
-
-To reset the demo, run `venv/bin/python scripts/reset_db.py`. It backs
-up the working DB to `data/*.bak.db`, copies the seed over it, and needs
-a server restart.
+Nothing to run. At startup the app applies any pending
+`data/migration_*.sql`. They're recorded in `schema_migrations`, so each
+runs exactly once.
 
 | Migration | Adds |
 |---|---|
@@ -227,19 +212,7 @@ provisioning.
 The other drivers are DRV002, 004 and 008–013, all on the same
 `90000100NN` pattern.
 
-### Sign-in page (`/`)
-
-The left side explains the product: what it does, how it works, and the
-numbers behind the problem. The card on the right has two tabs:
-- **Driver:** mobile number with `+91`, plus password.
-- **Coordinator:** work email plus password.
-
-Each role is sent to its own page after signing in. First-time temporary
-passwords are changed here for both roles. Already signed in? `/`
-forwards you to your page. `/?role=coordinator` opens the Coordinator
-tab directly.
-
-### Driver chat (`/driver.html`)
+### Driver chat (`/`)
 
 - Sign in, then write in any language: *"Tire damage near Neemrana, 90
   minutes late"*, *"bhai gaadi kharab ho gayi, 2 ghante late"*, or
@@ -265,22 +238,9 @@ tab directly.
 | **Escalations** | Conversations handed to a human, with the reason and the driver's last message. |
 | **Driver reports** | Delays and breakdowns drivers reported, by severity. |
 
-The KPI cards at the top (At risk, Swaps to approve, Escalations, Driver
-reports) double as shortcuts to their tabs. Booking and approving ask for
-confirmation in a dialog.
-
 **Try this:** set **As of** to `2026-08-04 10:45`, open **At risk**,
-and click **Message driver** on SHP1006. Then sign out, sign in on `/`
-as driver `9000010006`, and you'll see the message.
-
-### Look and feel
-
-`app/static/theme.css` is the shared theme: navy for actions, saffron
-for brand highlights. Light and dark mode follow the OS. All three pages
-work at phone width; on a phone the sign-in card comes first. Shared
-helpers (session check, safe DOM building, toasts) live in
-`app/static/common.js`. Every piece of server data is inserted as text,
-never as HTML.
+and click **Message driver** on SHP1006. Then sign in as `9000010006`
+on `/` and you'll see the message.
 
 ## How decisions are made
 
@@ -475,9 +435,9 @@ plan isn't optimal; CP-SAT is a possible next step.
 
 **Free-tier caveats:**
 - The instance sleeps after about 15 minutes idle.
-- The disk is ephemeral. The working DB is re-created from
-  `setuhaul_seed.db` on each fresh start. For durable bookings, use a
-  persistent volume or Postgres.
+- The disk is ephemeral, so a redeploy resets the database to the
+  committed seed. For durable bookings, use a persistent volume or
+  Postgres.
 - The rate limiter is in-memory per process. Put Cloudflare or an API
   gateway in front for real traffic.
 
@@ -499,16 +459,10 @@ app/
   ratelimit.py       Sliding-window rate limiter
   migrations.py      Applies data/migration_*.sql once each
   db.py, config.py, errors.py, ids.py
-  static/index.html  Landing page: about the app + Driver/Coordinator sign-in
-  static/driver.html Driver chat
+  static/index.html  Driver UI
   static/ops.html    Coordinator console
-  static/theme.css   Shared theme (light/dark)
-  static/common.js   Shared helpers: session, safe DOM, toasts
-data/
-  setuhaul_seed.db   Pristine demo data (committed, read-only)
-  setuhaul_freight_operations.db  Working DB (gitignored, created from the seed)
-  migration_*.sql    Applied at startup, once each
-scripts/             provision_drivers.py, provision_coordinator.py (admin AWS profile), reset_db.py
+data/                Seed DB and migrations
+scripts/             provision_drivers.py, provision_coordinator.py (admin AWS profile)
 evals/               scheduler_eval.py, run_agent_eval.py, driver_messages.jsonl
 tests/               95 tests (pytest)
 somifde/             Scratch notebook, not used by the app
@@ -535,5 +489,3 @@ TODO.md              Backlog with done/open status
 | The **At risk** tab looks empty or small | The seed day is 2026-08-04 | Set **As of** to a time on that day to include no-show risk |
 | `MissingDependencyException: botocore[crt]` | `aws login` credentials need the CRT extra | `venv/bin/python -m pip install -r requirements-admin.txt` |
 | Chat returns a 500 | `OPENROUTER_API_KEY` missing or invalid | Set a valid key in `.env` |
-| Demo data looks "used" (trucks already rebooked, old chats) | The working DB keeps everything you did | `venv/bin/python scripts/reset_db.py`, then restart |
-| `/driver.html` or `/ops.html` sends you back to `/` | Not signed in, or signed in with the other role | Sign in on `/` with the right tab |
