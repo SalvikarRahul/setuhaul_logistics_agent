@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SetuHaul · Driver chat</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%9A%9A%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/theme.css">
+<style>
+  body { display: flex; flex-direction: column; height: 100dvh; }
+  .shell { flex: 1; min-height: 0; width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; }
+
+  .banner { margin: 12px 16px 0; }
+  #log { flex: 1; overflow-y: auto; padding: 20px 16px 12px; display: flex; flex-direction: column; gap: 6px; scroll-behavior: smooth; }
+
+  .row { display: flex; flex-direction: column; max-width: 82%; }
+  .row.driver { align-self: flex-end; align-items: flex-end; }
+  .row.agent { align-self: flex-start; align-items: flex-start; }
+  .row.system { align-self: center; max-width: 92%; align-items: center; margin: 6px 0; }
+  .row + .row.driver, .row + .row.agent { margin-top: 4px; }
+  .bubble { padding: 10px 14px; border-radius: 16px; font-size: 15px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .row.driver .bubble { background: var(--bubble-me); color: var(--bubble-me-text); border-bottom-right-radius: 5px; }
+  .row.agent .bubble { background: var(--bubble-bot); color: var(--text); border: 1px solid var(--border); border-bottom-left-radius: 5px; box-shadow: var(--shadow-sm); }
+  .row.system .bubble { background: var(--warn-soft); color: var(--warn); font-size: 12.5px; padding: 6px 12px; border-radius: 999px; text-align: center; }
+  .time { font-size: 11px; color: var(--muted); margin: 3px 6px 0; }
+  .who { font-size: 11.5px; font-weight: 700; color: var(--muted); margin: 0 6px 3px; }
+
+  .typing { display: inline-flex; gap: 4px; padding: 13px 14px; }
+  .typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite ease-in-out; }
+  .typing span:nth-child(2) { animation-delay: .15s; } .typing span:nth-child(3) { animation-delay: .3s; }
+  @keyframes blink { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
+
+  .welcome { margin: auto; text-align: center; max-width: 440px; padding: 24px 8px; }
+  .welcome .wave { width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 16px; display: grid; place-items: center;
+                   background: var(--brand-soft); font-size: 26px; }
+  .welcome h2 { margin: 0 0 6px; font-size: 20px; letter-spacing: -0.01em; }
+  .welcome p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .chips.inline { justify-content: flex-start; margin: 6px 0 2px; max-width: 82%; }
+  .chip { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface);
+          color: var(--text); font: 600 13.5px var(--font); cursor: pointer; transition: border-color .15s, background .15s; }
+  .chip:hover { border-color: var(--primary); background: var(--primary-soft); }
+  .chip:focus-visible { outline: none; box-shadow: var(--focus); }
+
+  .composer-wrap { padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 70%, transparent); }
+  form.composer { display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 14px; background: var(--surface);
+                  border: 1px solid var(--border-strong); border-radius: 22px; box-shadow: var(--shadow); }
+  form.composer:focus-within { border-color: var(--primary); box-shadow: var(--focus); }
+  #msg { flex: 1; border: 0; outline: none; resize: none; background: transparent; color: var(--text);
+         font: 15px/1.45 var(--font); padding: 8px 0; max-height: 140px; }
+  #send { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--primary); color: #fff; cursor: pointer;
+          display: grid; place-items: center; flex-shrink: 0; transition: background .15s; }
+  #send:hover:not(:disabled) { background: var(--primary-hover); }
+  #send:disabled { opacity: .45; cursor: default; }
+  #send svg { width: 18px; height: 18px; }
+  .composer-hint { text-align: center; font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+  #loading { margin: auto; color: var(--muted); display: flex; gap: 10px; align-items: center; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/driver.html" id="brandLink"><span class="brand-name">SetuHaul</span><span class="brand-sub">Driver chat</span></a>
+  <span class="spacer"></span>
+  <span class="user-chip hidden" id="userChip"><span class="avatar" id="avatar"></span><span class="name" id="userName"></span></span>
+  <button class="btn btn-ghost btn-sm" id="signOut" type="button">Sign out</button>
+</header>
+
+<div class="shell">
+  <div id="escalated" class="alert alert-warn banner hidden" role="status">
+    A SetuHaul coordinator has been notified and will take over this conversation.
+  </div>
+  <div id="errorBox" class="alert alert-danger banner hidden" role="alert"></div>
+
+  <div id="log" aria-live="polite" aria-label="Conversation">
+    <div id="loading"><span class="spinner"></span> Loading your conversation…</div>
+  </div>
+
+  <div class="composer-wrap">
+    <form class="composer" id="composer">
+      <label for="msg" class="sr-only">Message</label>
+      <textarea id="msg" rows="1" placeholder="Type a message, in any language…" autocomplete="off" maxlength="2000"></textarea>
+      <button id="send" type="submit" aria-label="Send">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+      </button>
+    </form>
+    <div class="composer-hint">Enter to send · Shift+Enter for a new line · Bookings are confirmed by the dock system</div>
+  </div>
+</div>
+
+<script src="/common.js"></script>
+<script>
+const { $, el } = SH;
+$('brandLink').prepend(SH.brandMark());
+const logEl = $('log'), msgEl = $('msg'), sendBtn = $('send'), form = $('composer');
+
+const ROW_CLASS = { DRIVER: 'driver', AGENT: 'agent', SYSTEM: 'system', OPERATIONS: 'system', WAREHOUSE: 'system' };
+const QUICK = [
+  { label: '🔧 Vehicle breakdown', text: 'My vehicle broke down' },
+  { label: '🚦 Stuck in traffic', text: "I'm stuck in traffic and running late" },
+  { label: '⏱ Running late', text: 'I am running late, can I get a new slot?' },
+  { label: '📍 Reached early', text: 'I have reached the gate early' },
+];
+
+let me = null;
+let driverMessageCount = 0;
+let renderedCount = 0, renderedThread = null, pollTimer = null, inFlight = false;
+
+const api = (p, o) => SH.api(p, o, 'driver');
+const postJson = (p, b) => SH.postJson(p, b, 'driver');
+
+function showError(text) { $('errorBox').textContent = text; $('errorBox').classList.remove('hidden'); }
+function clearError() { $('errorBox').classList.add('hidden'); }
+function setEscalated(on) { $('escalated').classList.toggle('hidden', !on); }
+function scrollToBottom() { logEl.scrollTop = logEl.scrollHeight; }
+
+function timeLabel(ts) {
+  const d = ts ? new Date(ts) : new Date();
+  return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function addMessage(sender, text, ts) {
+  logEl.querySelector('.welcome')?.remove();
+  $('loading')?.remove();
+  const cls = ROW_CLASS[sender] || 'agent';
+  const row = el('div', { class: 'row ' + cls },
+    cls === 'agent' && sender !== 'AGENT' ? el('div', { class: 'who' }, 'Operations') : null,
+    el('div', { class: 'bubble' }, text),
+    cls !== 'system' ? el('div', { class: 'time' }, timeLabel(ts)) : null);
+  logEl.append(row);
+  scrollToBottom();
+  return row;
+}
+
+function addChips(afterRow, inline) {
+  removeChips();
+  const box = el('div', { class: 'chips' + (inline ? ' inline' : ''), 'data-chips': '' },
+    QUICK.map(c => el('button', { type: 'button', class: 'chip', onclick: () => { removeChips(); send(c.text); } }, c.label)));
+  if (afterRow) afterRow.after(box); else return box;
+  scrollToBottom();
+}
+function removeChips() { logEl.querySelectorAll('[data-chips]').forEach(n => n.remove()); }
+
+function renderWelcome() {
+  const first = (me?.driver_name || '').split(' ')[0];
+  logEl.replaceChildren(el('div', { class: 'welcome' },
+    el('div', { class: 'wave', 'aria-hidden': 'true' }, '🚚'),
+    el('h2', {}, `Namaste${first ? ', ' + first : ''}!`),
+    el('p', {}, "Tell me what's happening with your load, in Hindi, English, Tamil or any language you like."),
+    addChips(null, false)));
+}
+
+function renderAll(data) {
+  const msgs = data.messages || [];
+  logEl.replaceChildren();
+  if (!msgs.length) renderWelcome();
+  let last = null;
+  msgs.forEach(m => { last = addMessage(m.sender_type, m.message_text, m.message_ts); });
+  driverMessageCount = msgs.filter(m => m.sender_type === 'DRIVER').length;
+  if (last && driverMessageCount === 1 && msgs[msgs.length - 1].sender_type === 'AGENT') addChips(last, true);
+  renderedCount = msgs.length;
+  renderedThread = data.thread_id;
+  setEscalated(data.thread_status === 'ESCALATED');
+}
+
+function typing(on) {
+  $('typingRow')?.remove();
+  if (on) { logEl.append(el('div', { class: 'row agent', id: 'typingRow', 'aria-label': 'Assistant is typing' },
+    el('div', { class: 'bubble typing' }, el('span'), el('span'), el('span')))); scrollToBottom(); }
+}
+
+async function loadHistory() {
+  clearError();
+  try {
+    const res = await api('/chat/history');
+    if (!res.ok) throw new Error('history');
+    renderAll(await res.json());
+  } catch (e) {
+    if (e.message !== 'unauthenticated') { renderWelcome(); showError('Could not load your conversation. Pull to refresh or try again.'); }
+  }
+}
+
+// Proactive messages from operations are written into the thread server-side.
+async function poll() {
+  if (inFlight || document.hidden) return;
+  try {
+    const res = await api('/chat/history');
+    if (!res.ok) return;
+    const data = await res.json();
+    const msgs = data.messages || [];
+    if (data.thread_id !== renderedThread) return renderAll(data);
+    msgs.slice(renderedCount).filter(m => m.sender_type !== 'DRIVER')
+      .forEach(m => addMessage(m.sender_type, m.message_text, m.message_ts));
+    renderedCount = msgs.length;
+    setEscalated(data.thread_status === 'ESCALATED');
+  } catch (_) { /* try again next tick */ }
+}
+
+async function send(text) {
+  text = text.trim();
+  if (!text || inFlight) return;
+  clearError();
+  removeChips();
+  addMessage('DRIVER', text);
+  msgEl.value = ''; autoGrow();
+  driverMessageCount += 1;
+  inFlight = true; sendBtn.disabled = true; typing(true);
+  try {
+    const res = await postJson('/chat', { message: text });
+    typing(false);
+    if (!res.ok) return showError(await SH.errorDetail(res));
+    const data = await res.json();
+    const row = addMessage('AGENT', data.reply);
+    setEscalated(data.escalated);
+    if (driverMessageCount === 1) addChips(row, true);
+    if (data.thread_id !== renderedThread) { renderedThread = data.thread_id; renderedCount = 0; }
+    renderedCount += 2;
+  } catch (err) {
+    typing(false);
+    if (err.message !== 'unauthenticated') showError('Network error. Check your connection and try again.');
+  } finally {
+    inFlight = false; sendBtn.disabled = !msgEl.value.trim(); msgEl.focus();
+  }
+}
+
+function autoGrow() { msgEl.style.height = 'auto'; msgEl.style.height = Math.min(msgEl.scrollHeight, 140) + 'px'; sendBtn.disabled = inFlight || !msgEl.value.trim(); }
+msgEl.addEventListener('input', autoGrow);
+msgEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+form.addEventListener('submit', (e) => { e.preventDefault(); send(msgEl.value); });
+$('signOut').addEventListener('click', () => SH.signOut('driver'));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+
+(async function boot() {
+  localStorage.removeItem('setuhaul_driver_id'); // legacy pre-login identity
+  const s = await SH.session();
+  if (!s.authenticated) return SH.goToSignIn('driver');
+  if (s.role !== 'driver') return location.replace(SH.homeFor(s.role));
+  me = s;
+  $('userName').textContent = `${s.driver_name} · ${s.driver_id}`;
+  $('avatar').textContent = SH.initials(s.driver_name);
+  $('userChip').classList.remove('hidden');
+  await loadHistory();
+  autoGrow();
+  pollTimer = setInterval(poll, 15000);
+  msgEl.focus();
+})();
+</script>
+</body>
+</html>

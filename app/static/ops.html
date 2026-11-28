@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SetuHaul · Coordinator console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%93%8B%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/theme.css">
+<style>
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 24px 64px; }
+  .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+  .page-head h1 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
+  .page-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .controls { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .controls .field label { font-size: 12px; }
+  .controls .input { height: 38px; font-size: 14px; }
+  .controls select.input { min-width: 230px; padding-right: 8px; }
+
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+  @media (max-width: 800px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kpi { padding: 14px 16px; cursor: pointer; text-align: left; font: inherit; color: inherit; border: 1px solid var(--border);
+         transition: border-color .15s, box-shadow .15s; }
+  .kpi:hover { border-color: var(--border-strong); }
+  .kpi[aria-pressed="true"] { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+  .kpi:focus-visible { outline: none; box-shadow: var(--focus); }
+  .kpi .k { font-size: 12.5px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .kpi .v { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .kpi .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 16px; overflow-x: auto; }
+  .tab { height: 42px; padding: 0 14px; border: 0; background: none; color: var(--muted); font: 650 14px var(--font);
+         cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+  .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--brand); }
+  .tab:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 6px 6px 0 0; }
+
+  .item { padding: 16px 18px; margin-bottom: 12px; }
+  .item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .item-head h3 { margin: 0; font-size: 16px; letter-spacing: -0.01em; }
+  .item-head .spacer { flex: 1; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .reasons { margin: 10px 0 12px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .reasons li { display: flex; gap: 8px; align-items: baseline; font-size: 14px; }
+  .reasons li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--danger); flex-shrink: 0; transform: translateY(-2px); }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { background: var(--surface-2); color: var(--muted); font-weight: 650; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.act { text-align: right; white-space: nowrap; }
+  .note { color: var(--muted); font-size: 12.5px; }
+  .warn { color: var(--warn); font-size: 12.5px; margin-top: 2px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 4px 0 18px; }
+  .metric { padding: 12px 14px; }
+  .metric .k { color: var(--muted); font-size: 12.5px; }
+  .metric .v { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .metric .d { font-size: 12px; color: var(--muted); }
+  .metric .d.better { color: var(--ok); } .metric .d.worse { color: var(--danger); }
+
+  .empty { padding: 48px 16px; text-align: center; color: var(--muted); }
+  .empty .big { font-size: 28px; margin-bottom: 6px; }
+  .skeleton { height: 92px; border-radius: var(--radius); background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2));
+              background-size: 200% 100%; animation: shimmer 1.2s infinite; margin-bottom: 12px; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+
+  dialog { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 22px; background: var(--surface); color: var(--text);
+           box-shadow: var(--shadow-lg); max-width: 440px; width: calc(100% - 32px); }
+  dialog::backdrop { background: rgba(10, 15, 28, 0.45); }
+  dialog h3 { margin: 0 0 6px; font-size: 18px; }
+  dialog p { margin: 0 0 14px; color: var(--text-2); font-size: 14px; }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/ops.html" id="brandLink"><span class="brand-name">SetuHaul</span><span class="brand-sub">Coordinator console</span></a>
+  <span class="spacer"></span>
+  <span class="user-chip hidden" id="userChip"><span class="avatar" id="avatar"></span><span class="name" id="userName"></span></span>
+  <button class="btn btn-ghost btn-sm" id="signOut" type="button">Sign out</button>
+</header>
+
+<main>
+  <div class="page-head">
+    <div>
+      <h1>Operations</h1>
+      <p>Trucks about to miss their dock slot, and the decisions that need a human.</p>
+    </div>
+    <div class="controls">
+      <div class="field"><label for="facility">Facility</label><select id="facility" class="input"><option value="">All facilities</option></select></div>
+      <div class="field" id="asOfWrap"><label for="asOf">As of (no-show check)</label><input id="asOf" class="input" type="datetime-local" step="300"></div>
+      <button class="btn btn-secondary" id="refresh" type="button" style="height:38px">Refresh</button>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <button class="card kpi" data-tab="risk" aria-pressed="true"><span class="k"><span class="dot" style="background:var(--danger)"></span>At risk</span><span class="v" id="k-risk">–</span></button>
+    <button class="card kpi" data-tab="proposals" aria-pressed="false"><span class="k"><span class="dot" style="background:var(--brand)"></span>Swaps to approve</span><span class="v" id="k-proposals">–</span></button>
+    <button class="card kpi" data-tab="escalations" aria-pressed="false"><span class="k"><span class="dot" style="background:var(--high)"></span>Escalations</span><span class="v" id="k-escalations">–</span></button>
+    <button class="card kpi" data-tab="exceptions" aria-pressed="false"><span class="k"><span class="dot" style="background:var(--primary)"></span>Driver reports</span><span class="v" id="k-exceptions">–</span></button>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Console sections">
+    <button class="tab" role="tab" data-tab="risk" aria-selected="true">At risk</button>
+    <button class="tab" role="tab" data-tab="plan" aria-selected="false">Facility plan</button>
+    <button class="tab" role="tab" data-tab="proposals" aria-selected="false">Swap approvals</button>
+    <button class="tab" role="tab" data-tab="escalations" aria-selected="false">Escalations</button>
+    <button class="tab" role="tab" data-tab="exceptions" aria-selected="false">Driver reports</button>
+  </div>
+
+  <section id="tab-risk" role="tabpanel"></section>
+  <section id="tab-plan" role="tabpanel" class="hidden"></section>
+  <section id="tab-proposals" role="tabpanel" class="hidden"></section>
+  <section id="tab-escalations" role="tabpanel" class="hidden"></section>
+  <section id="tab-exceptions" role="tabpanel" class="hidden"></section>
+  <p class="note" id="loaded" style="margin-top:8px"></p>
+</main>
+
+<dialog id="confirmDlg">
+  <form method="dialog">
+    <h3 id="dlgTitle"></h3>
+    <p id="dlgBody"></p>
+    <div class="field hidden" id="dlgNoteWrap"><label for="dlgNote">Note (optional)</label><input id="dlgNote" class="input" maxlength="500"></div>
+    <div class="row">
+      <button class="btn btn-secondary" value="cancel" type="submit">Cancel</button>
+      <button class="btn btn-primary" value="ok" type="submit" id="dlgOk">Confirm</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/common.js"></script>
+<script>
+const { $, el, hhmm, toast } = SH;
+$('brandLink').prepend(SH.brandMark());
+const TABS = ['risk', 'plan', 'proposals', 'escalations', 'exceptions'];
+let current = 'risk';
+
+async function api(path, opts) {
+  const res = await SH.api(path, opts, 'coordinator');
+  const body = await res.json().catch(() => ({}));
+  if (res.status === 403) { location.replace('/'); throw new Error('forbidden'); }
+  if (!res.ok) throw new Error(typeof body.detail === 'string' ? body.detail : `Request failed (${res.status})`);
+  return body;
+}
+const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+const badge = (p) => el('span', { class: `badge badge-${p}` }, p);
+
+function confirmDialog({ title, body, ok = 'Confirm', withNote = false }) {
+  const dlg = $('confirmDlg');
+  $('dlgTitle').textContent = title; $('dlgBody').textContent = body; $('dlgOk').textContent = ok;
+  $('dlgNoteWrap').classList.toggle('hidden', !withNote); $('dlgNote').value = '';
+  return new Promise(resolve => {
+    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok' ? { note: $('dlgNote').value.trim() } : null), { once: true });
+    dlg.showModal();
+  });
+}
+
+function skeleton(box, n = 3) { box.replaceChildren(...Array.from({ length: n }, () => el('div', { class: 'skeleton' }))); }
+function empty(box, icon, text) { box.replaceChildren(el('div', { class: 'card empty' }, el('div', { class: 'big' }, icon), text)); }
+
+// ---------------------------------------------------------------- navigation
+function selectTab(tab) {
+  current = tab;
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === tab)));
+  document.querySelectorAll('.kpi').forEach(k => k.setAttribute('aria-pressed', String(k.dataset.tab === tab)));
+  TABS.forEach(t => $('tab-' + t).classList.toggle('hidden', t !== tab));
+  $('asOfWrap').classList.toggle('hidden', tab !== 'risk');
+  render(tab);
+}
+document.querySelectorAll('.tab, .kpi').forEach(b => b.addEventListener('click', () => selectTab(b.dataset.tab)));
+$('refresh').addEventListener('click', refreshAll);
+$('facility').addEventListener('change', () => { render(current); if (current !== 'risk') render('risk', true); });
+$('asOf').addEventListener('change', () => render('risk'));
+$('signOut').addEventListener('click', () => SH.signOut('coordinator'));
+
+async function refreshAll() {
+  await Promise.all(['risk', 'proposals', 'escalations', 'exceptions'].map(t => render(t, t !== current)));
+  if (current === 'plan') await render('plan');
+  $('loaded').textContent = 'Updated ' + new Date().toLocaleTimeString();
+}
+
+const asOfParam = () => ($('asOf').value ? $('asOf').value + ':00+05:30' : '');
+
+async function render(tab, countOnly) {
+  try {
+    if (!countOnly && tab !== 'plan') skeleton($('tab-' + tab));
+    if (tab === 'risk') return await renderRisk(countOnly);
+    if (tab === 'plan') return await renderPlan();
+    if (tab === 'proposals') return await renderProposals(countOnly);
+    if (tab === 'escalations') return await renderEscalations(countOnly);
+    if (tab === 'exceptions') return await renderExceptions(countOnly);
+  } catch (err) {
+    if (!['unauthenticated', 'forbidden'].includes(err.message)) { toast(err.message, true); if (!countOnly) empty($('tab-' + tab), '⚠️', err.message); }
+  }
+}
+
+// ---------------------------------------------------------------- at risk
+async function renderRisk(countOnly) {
+  const q = new URLSearchParams();
+  if ($('facility').value) q.set('facility_id', $('facility').value);
+  if (asOfParam()) q.set('as_of', asOfParam());
+  const items = await api('/ops/at-risk?' + q);
+  $('k-risk').textContent = items.length;
+  if (countOnly) return;
+  const box = $('tab-risk');
+  if (!items.length) return empty(box, '✅', 'No appointments at risk. Set “As of” to a time on 2026-08-04 to check for no-shows.');
+  box.replaceChildren(...items.map(it => el('div', { class: 'card item' },
+    el('div', { class: 'item-head' },
+      el('h3', {}, it.shipment_id), badge(it.priority_code),
+      it.risk_codes.map(c => el('span', { class: 'badge badge-warn' }, c.replace(/_/g, ' '))),
+      el('span', { class: 'spacer' }),
+      it.driver_notified ? el('span', { class: 'badge badge-ok' }, '✓ Driver notified') : null),
+    el('div', { class: 'meta' },
+      el('span', {}, `Driver ${it.driver_id}`), el('span', {}, it.facility_id),
+      el('span', {}, `Booked ${hhmm(it.slot_start_ts)} · ${it.planned_dock_code}`),
+      el('span', {}, `ETA ${hhmm(it.effective_eta_ts)}`), el('span', {}, it.current_status.replace(/_/g, ' ').toLowerCase())),
+    el('ul', { class: 'reasons' }, it.risk_reasons.map(r => el('li', {}, r))),
+    it.suggestions.length
+      ? el('div', { class: 'table-wrap' }, el('table', {},
+          el('thead', {}, el('tr', {}, ['Best options', 'Dock', 'Wait', 'Notes', ''].map(h => el('th', {}, h)))),
+          el('tbody', {}, it.suggestions.map((s, i) => el('tr', {},
+            el('td', {}, `${hhmm(s.slot_start_ts)}–${hhmm(s.slot_end_ts)}`, i === 0 ? el('span', { class: 'badge badge-ok', style: 'margin-left:8px' }, 'Best') : null),
+            el('td', {}, `${s.dock_code} · ${s.dock_type.toLowerCase()}`),
+            el('td', { class: 'num' }, `${s.wait_min} min`),
+            el('td', {}, el('div', { class: 'note' }, s.reasons.slice(1).join(' · ') || '—'), s.warnings.map(w => el('div', { class: 'warn' }, '⚠ ' + w))),
+            el('td', { class: 'act' }, el('button', { class: 'btn btn-primary btn-sm', onclick: (e) => book(e.currentTarget, it.shipment_id, s) }, 'Book')))))))
+      : el('div', { class: 'alert alert-warn' }, 'No feasible slot left today. Handle manually: another facility, tomorrow, or a manual override.'),
+    el('div', { class: 'actions' },
+      el('button', { class: 'btn btn-secondary btn-sm', disabled: it.driver_notified, onclick: (e) => notify(e.currentTarget, it.shipment_id) },
+        it.driver_notified ? 'Message sent' : 'Message driver'),
+      ['CRITICAL', 'HIGH'].includes(it.priority_code)
+        ? el('button', { class: 'btn btn-ghost btn-sm', onclick: (e) => proposeSwap(e.currentTarget, it.shipment_id) }, 'Look for a priority swap') : null),
+  )));
+}
+
+async function book(btn, shipment_id, s) {
+  const ok = await confirmDialog({ title: `Book ${shipment_id}?`, ok: 'Book slot',
+    body: `${hhmm(s.slot_start_ts)}–${hhmm(s.slot_end_ts)} on ${s.dock_code}. Any current appointment for this shipment will be replaced.` });
+  if (!ok) return;
+  btn.disabled = true;
+  try { await post('/ops/book', { shipment_id, slot_id: s.slot_id }); toast(`Booked ${shipment_id} at ${hhmm(s.slot_start_ts)} on ${s.dock_code}.`); await refreshAll(); }
+  catch (err) { toast(err.message, true); btn.disabled = false; }
+}
+async function notify(btn, shipment_id) {
+  btn.disabled = true;
+  try {
+    const r = await post(`/ops/shipments/${encodeURIComponent(shipment_id)}/notify`);
+    toast(r.notified ? 'Message sent to the driver’s chat.' : r.reason, !r.notified);
+    await render('risk');
+  } catch (err) { toast(err.message, true); btn.disabled = false; }
+}
+async function proposeSwap(btn, shipment_id) {
+  btn.disabled = true;
+  try {
+    const r = await post(`/ops/shipments/${encodeURIComponent(shipment_id)}/swap-proposal`);
+    toast(r.proposed ? 'Swap proposed. Review it under “Swap approvals”.' : r.reason, !r.proposed);
+    await render('proposals', current !== 'proposals');
+  } catch (err) { toast(err.message, true); }
+  btn.disabled = false;
+}
+
+// ---------------------------------------------------------------- facility plan
+async function renderPlan() {
+  const box = $('tab-plan');
+  const fac = $('facility').value;
+  if (!fac) return empty(box, '🏭', 'Choose a facility above to re-plan its trucks.');
+  skeleton(box, 2);
+  const { plan, baseline } = await api(`/ops/facilities/${encodeURIComponent(fac)}/plan`);
+  const m = plan.metrics, b = baseline.metrics;
+  const metric = (k, label, lowerIsBetter = true) => {
+    const diff = Math.round((m[k] - b[k]) * 10) / 10;
+    const cls = diff === 0 ? '' : ((diff < 0) === lowerIsBetter ? 'better' : 'worse');
+    return el('div', { class: 'card metric' }, el('div', { class: 'k' }, label), el('div', { class: 'v' }, m[k]),
+      el('div', { class: 'd ' + cls }, diff === 0 ? 'same as first-come-first-served' : `${diff > 0 ? '+' : ''}${diff} vs first-come-first-served`));
+  };
+  box.replaceChildren(
+    el('p', { class: 'note', style: 'margin:0 0 12px' }, 'Every truck here with no appointment or an at-risk one, placed by priority and then ETA. Nothing is booked until you click Book.'),
+    el('div', { class: 'metrics' },
+      metric('assigned', 'Trucks placed', false), metric('unassigned', 'No slot found'),
+      metric('priority_weighted_wait', 'Priority-weighted wait (min)'), metric('avg_wait_critical_high_min', 'Avg wait, CRITICAL + HIGH'),
+      metric('next_load_conflicts', 'Next-load conflicts'), metric('specialised_dock_misuse', 'Reefer/heavy dock misuse')),
+    plan.assignments.length
+      ? el('div', { class: 'table-wrap' }, el('table', {},
+          el('thead', {}, el('tr', {}, ['Shipment', 'Priority', 'ETA', 'Proposed slot', 'Dock', 'Wait', 'Notes', ''].map(h => el('th', {}, h)))),
+          el('tbody', {}, plan.assignments.map(a => el('tr', {},
+            el('td', {}, el('strong', {}, a.shipment_id), el('div', { class: 'note' }, a.driver_id)), el('td', {}, badge(a.priority_code)),
+            el('td', { class: 'num' }, hhmm(a.effective_eta_ts)), el('td', { class: 'num' }, `${hhmm(a.slot_start_ts)}–${hhmm(a.slot_end_ts)}`),
+            el('td', {}, a.dock_code), el('td', { class: 'num' }, `${a.wait_min} min`),
+            el('td', {}, el('div', { class: 'note' }, a.reasons.slice(1).join(' · ') || '—'), a.warnings.map(w => el('div', { class: 'warn' }, '⚠ ' + w))),
+            el('td', { class: 'act' }, el('button', { class: 'btn btn-primary btn-sm', onclick: (e) => book(e.currentTarget, a.shipment_id, a) }, 'Book')))))))
+      : el('div', { class: 'card empty' }, 'Nothing to re-plan at this facility.'),
+    plan.unassigned.length ? el('div', { class: 'alert alert-warn', style: 'margin-top:14px; display:block' },
+      el('strong', {}, 'Needs manual handling: '),
+      plan.unassigned.map(u => `${u.shipment_id} (${u.priority_code}): ${u.reason}`).join(' · ')) : null,
+  );
+}
+
+// ---------------------------------------------------------------- proposals
+async function renderProposals(countOnly) {
+  const items = await api('/ops/proposals');
+  $('k-proposals').textContent = items.length;
+  if (countOnly) return;
+  const box = $('tab-proposals');
+  if (!items.length) return empty(box, '🔁', 'No swaps waiting for approval.');
+  box.replaceChildren(...items.map(p => el('div', { class: 'card item' },
+    el('div', { class: 'item-head' }, el('h3', {}, `${p.requesting_shipment_id} → ${hhmm(p.requested_slot_start_ts)} on ${p.requested_dock_code}`),
+      el('span', { class: 'badge badge-ok' }, `saves ${p.wait_saved_min} min`), el('span', { class: 'spacer' }),
+      el('span', { class: 'note' }, `proposed ${hhmm(p.created_at)}${p.source_thread_id ? ' by the assistant' : ''}`)),
+    el('div', { class: 'meta' }, el('span', {}, `${p.displaced_shipment_id} moves to ${hhmm(p.alternative_slot_start_ts)} on ${p.alternative_dock_code}`),
+      el('span', {}, `+${p.displaced_extra_wait_min} min for that truck`)),
+    el('p', { style: 'margin:10px 0 0; font-size:14px' }, p.reason),
+    el('div', { class: 'actions' },
+      el('button', { class: 'btn btn-primary btn-sm', onclick: (e) => decide(e.currentTarget, p, true) }, 'Approve and move both trucks'),
+      el('button', { class: 'btn btn-secondary btn-sm', onclick: (e) => decide(e.currentTarget, p, false) }, 'Reject')),
+  )));
+}
+async function decide(btn, p, approve) {
+  const ok = await confirmDialog(approve
+    ? { title: 'Approve this swap?', ok: 'Approve', withNote: true,
+        body: `${p.requesting_shipment_id} gets ${hhmm(p.requested_slot_start_ts)} on ${p.requested_dock_code}; ${p.displaced_shipment_id} moves to ${hhmm(p.alternative_slot_start_ts)}. Both drivers are messaged.` }
+    : { title: 'Reject this swap?', ok: 'Reject', withNote: true, body: 'Nothing changes for either truck.' });
+  if (!ok) return;
+  btn.disabled = true;
+  try {
+    const r = await post(`/ops/proposals/${encodeURIComponent(p.proposal_id)}/${approve ? 'approve' : 'reject'}`, { note: ok.note || null });
+    toast(r.proposal_status === 'APPROVED' ? 'Approved. Both trucks moved and drivers messaged.' : `Proposal ${r.proposal_status.toLowerCase()}.`,
+          approve && r.proposal_status !== 'APPROVED');
+    await refreshAll();
+  } catch (err) { toast(err.message, true); btn.disabled = false; }
+}
+
+// ---------------------------------------------------------------- escalations / reports
+async function renderEscalations(countOnly) {
+  const items = await api('/ops/escalations');
+  $('k-escalations').textContent = items.length;
+  if (countOnly) return;
+  const box = $('tab-escalations');
+  if (!items.length) return empty(box, '🙌', 'No escalated conversations.');
+  box.replaceChildren(el('div', { class: 'table-wrap' }, el('table', {},
+    el('thead', {}, el('tr', {}, ['Driver', 'Shipment', 'Reason', 'Last driver message', 'Lang', 'Last activity'].map(h => el('th', {}, h)))),
+    el('tbody', {}, items.map(t => el('tr', {},
+      el('td', {}, el('strong', {}, t.driver_name), el('div', { class: 'note' }, t.driver_id)),
+      el('td', {}, t.shipment_id || '—'),
+      el('td', {}, (t.reason || '—').replace(/^Escalated to operations: /, '')),
+      el('td', {}, t.last_driver_message || '—'),
+      el('td', {}, t.preferred_language || '—'),
+      el('td', { class: 'num' }, hhmm(t.last_activity))))))));
+}
+async function renderExceptions(countOnly) {
+  const items = await api('/ops/exceptions');
+  $('k-exceptions').textContent = items.length;
+  if (countOnly) return;
+  const box = $('tab-exceptions');
+  if (!items.length) return empty(box, '📭', 'No open driver reports.');
+  box.replaceChildren(el('div', { class: 'table-wrap' }, el('table', {},
+    el('thead', {}, el('tr', {}, ['Severity', 'Shipment', 'Driver', 'Type', 'Delay', 'Declared ETA', 'Status', 'Note'].map(h => el('th', {}, h)))),
+    el('tbody', {}, items.map(x => el('tr', {},
+      el('td', {}, badge(x.severity_code)), el('td', {}, x.shipment_id || '—'), el('td', {}, x.driver_id),
+      el('td', {}, x.exception_type.replace(/_/g, ' ').toLowerCase()),
+      el('td', { class: 'num' }, x.reported_delay_min != null ? `${x.reported_delay_min} min` : '—'),
+      el('td', { class: 'num' }, hhmm(x.declared_eta_ts)),
+      el('td', {}, x.exception_status.replace(/_/g, ' ').toLowerCase()),
+      el('td', {}, x.description)))))));
+}
+
+// ---------------------------------------------------------------- boot
+(async function boot() {
+  const s = await SH.session();
+  if (!s.authenticated) return SH.goToSignIn('coordinator');
+  if (s.role !== 'coordinator') return location.replace(SH.homeFor(s.role));
+  $('userName').textContent = s.name || s.username;
+  $('avatar').textContent = SH.initials(s.name || s.username);
+  $('userChip').classList.remove('hidden');
+  try {
+    const facs = await api('/ops/facilities');
+    $('facility').replaceChildren(el('option', { value: '' }, 'All facilities'),
+      ...facs.map(f => el('option', { value: f.facility_id }, `${f.facility_name} (${f.city})`)));
+  } catch (err) { if (err.message !== 'unauthenticated') toast(err.message, true); }
+  await refreshAll();
+})();
+</script>
+</body>
+</html>

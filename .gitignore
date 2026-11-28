@@ -1,0 +1,29 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# Local SQLite side files
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Working SQLite DB (created from data/setuhaul_seed.db at first start) and its backups
+data/setuhaul_freight_operations.db
+data/*.bak.db
+data/*.tmp

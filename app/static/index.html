@@ -3,507 +3,375 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SetuHaul Driver Chat</title>
+<title>SetuHaul · Driver assistant & dock scheduling</title>
+<meta name="description" content="SetuHaul helps late trucks get a new dock slot fast, in the driver's own language, while coordinators stay in control.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%9A%9A%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/theme.css">
 <style>
-  :root {
-    --bg: #0a0e1a;
-    --panel: #10162a;
-    --panel-2: #1a2140;
-    --border: #2b3560;
-    --text: #eef1fb;
-    --muted: #98a2d4;
-    --accent: #6366f1;
-    --accent-2: #22d3ee;
-    --accent-text: #ffffff;
-    --header-grad: linear-gradient(135deg, #6366f1 0%, #7c3aed 55%, #22d3ee 100%);
-    --agent-bubble: #1c2444;
-    --system: #3a2f1e;
-    --system-text: #f0c674;
-    --escalated: #3a1522;
-    --escalated-text: #ff7aa2;
-    --ok: #34d399;
-    --lang-tint: rgba(34, 211, 238, 0.14);
-    --lang-border: #22d3ee;
-    --issue-tint: rgba(251, 146, 60, 0.14);
-    --issue-border: #fb923c;
+  .page { max-width: 1180px; margin: 0 auto; padding: 40px 24px 56px; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(340px, 420px); gap: 48px; align-items: start; }
+  @media (max-width: 940px) {
+    .hero { grid-template-columns: 1fr; gap: 32px; }
+    .signin { order: -1; position: static !important; }   /* drivers on phones: sign-in first */
+    .page { padding-top: 24px; }
   }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --bg: #f0f2fc;
-      --panel: #ffffff;
-      --panel-2: #f1f2fd;
-      --border: #dde1f7;
-      --text: #181c34;
-      --muted: #5c6491;
-      --accent: #4f46e5;
-      --accent-2: #0891b2;
-      --header-grad: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #0891b2 100%);
-      --agent-bubble: #eef0fc;
-      --system: #fff4da;
-      --system-text: #8a6300;
-      --escalated: #ffe4ec;
-      --escalated-text: #c0265a;
-      --ok: #059669;
-      --lang-tint: rgba(8, 145, 178, 0.09);
-      --lang-border: #0891b2;
-      --issue-tint: rgba(234, 88, 12, 0.09);
-      --issue-border: #ea580c;
-    }
+
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px;
+    border-radius: 999px; background: var(--brand-soft); color: var(--brand-ink);
+    font-size: 12.5px; font-weight: 700; letter-spacing: .02em;
   }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+  .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); }
+  h1 { font-size: clamp(30px, 4.2vw, 46px); line-height: 1.08; letter-spacing: -0.025em; margin: 16px 0 14px; font-weight: 800; }
+  h1 .hl { color: var(--primary); }
+  .lead { font-size: 17px; color: var(--text-2); max-width: 60ch; margin: 0 0 28px; }
+
+  .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 32px; }
+  @media (max-width: 560px) { .features { grid-template-columns: 1fr; } }
+  .feature { padding: 16px; display: flex; gap: 12px; }
+  .feature .ic {
+    width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center;
+    background: var(--primary-soft); color: var(--primary);
   }
-  .app {
-    width: 100%;
-    max-width: 640px;
-    height: 100vh;
-    display: flex;
-    flex-direction: column;
-    background: var(--panel);
-    box-shadow: 0 0 40px rgba(79, 70, 229, 0.15);
+  .feature .ic svg { width: 19px; height: 19px; }
+  .feature h3 { margin: 0 0 3px; font-size: 14.5px; letter-spacing: -0.005em; }
+  .feature p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+
+  .section-title { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; scroll-margin-top: 80px; }
+  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 32px; counter-reset: step; }
+  @media (max-width: 680px) { .steps { grid-template-columns: 1fr; } }
+  .step { padding: 14px 16px; }
+  .step::before {
+    counter-increment: step; content: counter(step);
+    display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+    background: var(--brand); color: #1f1300; font-size: 12.5px; font-weight: 800; margin-bottom: 8px;
   }
-  body {
-    background-image: radial-gradient(circle at 15% 0%, rgba(99, 102, 241, 0.16), transparent 45%),
-                       radial-gradient(circle at 85% 100%, rgba(34, 211, 238, 0.12), transparent 45%);
-    background-attachment: fixed;
+  .step h4 { margin: 0 0 2px; font-size: 14px; }
+  .step p { margin: 0; font-size: 13px; color: var(--muted); }
+
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+  @media (max-width: 680px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat { padding: 14px 16px; border-right: 1px solid var(--border); }
+  .stat:last-child { border-right: 0; }
+  @media (max-width: 680px) { .stat:nth-child(2) { border-right: 0; } .stat:nth-child(-n+2) { border-bottom: 1px solid var(--border); } }
+  .stat .v { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .stat .k { font-size: 12.5px; color: var(--muted); }
+
+  /* sign-in card */
+  .signin { position: sticky; top: 84px; }
+  .signin .card { padding: 24px; box-shadow: var(--shadow-lg); border-radius: var(--radius-lg); }
+  .signin h2 { margin: 0 0 4px; font-size: 20px; letter-spacing: -0.01em; }
+  .signin .sub { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; gap: 4px; background: var(--surface-2); border-radius: 10px; margin-bottom: 20px; }
+  .tab {
+    height: 38px; border: 0; border-radius: 7px; background: transparent; color: var(--muted);
+    font: 650 14px var(--font); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   }
-  header {
-    padding: 16px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-shrink: 0;
-    background-image: var(--header-grad);
-    color: #ffffff;
-  }
-  header .title { font-weight: 700; font-size: 15px; flex-shrink: 0; color: #ffffff; }
-  header .sub { font-size: 12px; color: rgba(255, 255, 255, 0.8); flex-shrink: 0; }
-  header .driver-badge {
-    margin-left: auto;
-    padding: 6px 12px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    background: rgba(255, 255, 255, 0.16);
-    color: #ffffff;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-  }
-  header .switch-btn {
-    background: none;
-    border: none;
-    color: rgba(255, 255, 255, 0.85);
-    font-size: 12px;
-    cursor: pointer;
-    text-decoration: underline;
-    padding: 0;
-    flex-shrink: 0;
-  }
-  header .switch-btn:hover { color: #ffffff; }
-  .escalated-banner {
-    display: none;
-    padding: 10px 16px;
-    background: var(--escalated);
-    color: var(--escalated-text);
-    font-size: 13px;
-    font-weight: 700;
-    flex-shrink: 0;
-    border-left: 4px solid var(--escalated-text);
-  }
-  .escalated-banner.show { display: block; }
-  #log {
-    flex: 1;
-    overflow-y: auto;
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .row { display: flex; }
-  .row.driver { justify-content: flex-end; }
-  .row.agent { justify-content: flex-start; }
-  .row.system { justify-content: center; }
-  .bubble {
-    max-width: 78%;
-    padding: 10px 13px;
-    border-radius: 14px;
-    font-size: 14px;
-    line-height: 1.4;
-    white-space: pre-wrap;
-    word-wrap: break-word;
-  }
-  .row.driver .bubble {
-    background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
-    color: var(--accent-text);
-    border-bottom-right-radius: 4px;
-    box-shadow: 0 2px 10px rgba(79, 70, 229, 0.25);
-  }
-  .row.agent .bubble {
-    background: var(--agent-bubble);
-    color: var(--text);
-    border-bottom-left-radius: 4px;
-    border: 1px solid var(--border);
-  }
-  .row.system .bubble {
-    background: var(--system);
-    color: var(--system-text);
-    font-size: 12px;
-    padding: 6px 12px;
-    border-radius: 999px;
-    max-width: 90%;
-    text-align: center;
-  }
-  .empty-state {
-    margin: auto;
-    text-align: center;
-    color: var(--muted);
-    font-size: 13px;
-    padding: 24px;
-  }
-  .typing { display: flex; gap: 4px; padding: 10px 13px; }
-  .typing span {
-    width: 6px; height: 6px; border-radius: 50%;
-    background: var(--accent);
-    animation: bounce 1.2s infinite ease-in-out;
-  }
-  .typing span:nth-child(2) { animation-delay: .15s; }
-  .typing span:nth-child(3) { animation-delay: .3s; }
-  @keyframes bounce { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; } }
-  form#composer {
-    display: flex;
-    gap: 8px;
-    padding: 12px;
-    border-top: 1px solid var(--border);
-    flex-shrink: 0;
-  }
-  #msg {
-    flex: 1;
-    padding: 11px 14px;
-    border-radius: 10px;
-    border: 1px solid var(--border);
-    background: var(--panel-2);
-    color: var(--text);
-    font-size: 14px;
-    resize: none;
-    font-family: inherit;
-  }
-  #msg:focus { outline: 2px solid var(--accent); }
-  button#send {
-    padding: 0 20px;
-    border-radius: 10px;
-    border: none;
-    background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
-    color: var(--accent-text);
-    font-size: 14px;
-    font-weight: 700;
-    cursor: pointer;
-    flex-shrink: 0;
-    box-shadow: 0 2px 10px rgba(79, 70, 229, 0.3);
-  }
-  button#send:disabled { opacity: .5; cursor: default; box-shadow: none; }
-  .error-banner {
-    display: none;
-    padding: 8px 16px;
-    background: var(--escalated);
-    color: var(--escalated-text);
-    font-size: 12px;
-    border-left: 4px solid var(--escalated-text);
-  }
-  .error-banner.show { display: block; }
-  .chips-inline {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    max-width: 78%;
-    margin-top: 2px;
-  }
-  .chip {
-    padding: 8px 14px;
-    border-radius: 999px;
-    border: 1.5px solid var(--border);
-    background: var(--panel-2);
-    color: var(--text);
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: transform 0.1s ease, border-color 0.15s ease;
-  }
-  .chip:hover { border-color: var(--accent); transform: translateY(-1px); }
-  .chip.lang { background: var(--lang-tint); border-color: var(--lang-border); color: var(--lang-border); }
-  .chip.issue { background: var(--issue-tint); border-color: var(--issue-border); color: var(--issue-border); }
+  .tab svg { width: 16px; height: 16px; }
+  .tab[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+  .tab:focus-visible { outline: none; box-shadow: var(--focus); }
+  form.stack { display: flex; flex-direction: column; gap: 16px; }
+  .fine { font-size: 12.5px; color: var(--muted); margin: 16px 0 0; line-height: 1.5; }
+  .fine code { font-family: ui-monospace, Menlo, monospace; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+  .divider { height: 1px; background: var(--border); margin: 18px 0 0; }
+
+  footer { max-width: 1180px; margin: 0 auto; padding: 18px 24px 32px; color: var(--muted); font-size: 12.5px;
+           display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; border-top: 1px solid var(--border); }
 </style>
 </head>
 <body>
-  <div class="app">
-    <header>
-      <span class="title">SetuHaul</span>
-      <span class="sub">Driver Chat</span>
-      <span id="driverBadge" class="driver-badge" style="display:none"></span>
-      <button type="button" id="switchDriver" class="switch-btn" style="display:none">Switch driver</button>
-    </header>
-    <div id="escalatedBanner" class="escalated-banner">This conversation has been escalated to a human coordinator.</div>
-    <div id="errorBanner" class="error-banner"></div>
-    <div id="log"></div>
-    <form id="composer">
-      <textarea id="msg" rows="1" placeholder="Type a message..." autocomplete="off"></textarea>
-      <button id="send" type="submit">Send</button>
-    </form>
+<header class="topbar">
+  <a class="brand" href="/" id="brandLink"><span class="brand-name">SetuHaul</span><span class="brand-sub">Driver assistant & dock scheduling</span></a>
+  <span class="spacer"></span>
+  <a class="btn btn-ghost btn-sm" href="#how">How it works</a>
+</header>
+
+<main class="page">
+  <div class="hero">
+    <!-- About the application -->
+    <section aria-labelledby="hero-title">
+      <span class="eyebrow"><span class="dot"></span>Driver exceptions · Dock rescheduling</span>
+      <h1 id="hero-title">Running late? Get a <span class="hl">new dock slot</span> in a minute.</h1>
+      <p class="lead">
+        Drivers tell the SetuHaul assistant what happened, in their own language. It updates the ETA,
+        finds the best free dock that fits the load, and books it once the driver confirms.
+        Coordinators see every truck that's about to miss its slot, and make the calls that need a human.
+      </p>
+
+      <div class="features">
+        <div class="card feature">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg></span>
+          <div><h3>Speaks the driver's language</h3>
+            <p>Hindi, Hinglish, Tamil, Telugu, Kannada, Malayalam, Marathi, Punjabi, Bengali and more, detected automatically.</p></div>
+        </div>
+        <div class="card feature">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M9 16l2 2 4-4"/></svg></span>
+          <div><h3>The best slot, not the first one</h3>
+            <p>Checks dock type, reefer, weight, breakdowns and the driver's next pickup. Long unloads get two back-to-back slots.</p></div>
+        </div>
+        <div class="card feature">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+          <div><h3>Coordinators stay in control</h3>
+            <p>Safety reports go straight to a human. Priority swaps between trucks always need a coordinator's approval.</p></div>
+        </div>
+        <div class="card feature">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span>
+          <div><h3>Private by default</h3>
+            <p>Secure sign-in. Drivers only ever see their own shipments, and phone numbers are kept out of the AI.</p></div>
+        </div>
+      </div>
+
+      <h2 class="section-title" id="how">How it works</h2>
+      <div class="steps">
+        <div class="card step"><h4>Driver reports</h4><p>"Tyre burst near Neemrana, 90 min late." Typed in any language.</p></div>
+        <div class="card step"><h4>Engine ranks slots</h4><p>The new ETA is recorded, and the best 2–3 feasible docks are offered with real times.</p></div>
+        <div class="card step"><h4>Book or hand over</h4><p>The driver confirms and it's booked. Anything urgent or unsafe goes to a coordinator.</p></div>
+      </div>
+
+      <h2 class="section-title">The problem at SetuHaul</h2>
+      <div class="stats" role="list">
+        <div class="stat" role="listitem"><div class="v">280–360</div><div class="k">loads coordinated a day</div></div>
+        <div class="stat" role="listitem"><div class="v">15–25</div><div class="k">driver exceptions a day</div></div>
+        <div class="stat" role="listitem"><div class="v">32</div><div class="k">dock doors, 6 facilities</div></div>
+        <div class="stat" role="listitem"><div class="v">5</div><div class="k">coordinators per shift</div></div>
+      </div>
+    </section>
+
+    <!-- Sign in: one card, two roles -->
+    <aside class="signin" aria-labelledby="signin-title">
+      <div class="card">
+        <div id="signinPanel">
+          <h2 id="signin-title">Sign in</h2>
+          <p class="sub">Choose how you use SetuHaul.</p>
+
+          <div class="tabs" role="tablist" aria-label="Account type">
+            <button type="button" class="tab" role="tab" id="tab-driver" aria-controls="panel-driver" aria-selected="true" data-role="driver">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>
+              Driver</button>
+            <button type="button" class="tab" role="tab" id="tab-coordinator" aria-controls="panel-coordinator" aria-selected="false" data-role="coordinator" tabindex="-1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+              Coordinator</button>
+          </div>
+
+          <div id="notice" class="alert hidden" role="status" style="margin-bottom:16px"></div>
+
+          <form id="panel-driver" class="stack" role="tabpanel" aria-labelledby="tab-driver" novalidate>
+            <div class="field">
+              <label for="phone">Mobile number</label>
+              <div class="input-group">
+                <span class="addon">+91</span>
+                <input id="phone" class="input" type="tel" inputmode="numeric" autocomplete="username"
+                       placeholder="98765 43210" maxlength="16" required>
+              </div>
+            </div>
+            <div class="field">
+              <label for="driverPw">Password</label>
+              <div class="pw-wrap">
+                <input id="driverPw" class="input" type="password" autocomplete="current-password" required>
+                <button type="button" class="pw-toggle" data-for="driverPw" aria-label="Show password">Show</button>
+              </div>
+            </div>
+            <div class="alert alert-danger hidden" data-error role="alert"></div>
+            <button class="btn btn-primary btn-block" type="submit">Sign in as driver</button>
+          </form>
+
+          <form id="panel-coordinator" class="stack hidden" role="tabpanel" aria-labelledby="tab-coordinator" novalidate>
+            <div class="field">
+              <label for="email">Work email</label>
+              <input id="email" class="input" type="email" autocomplete="username" placeholder="you@setuhaul.in" required>
+            </div>
+            <div class="field">
+              <label for="coordPw">Password</label>
+              <div class="pw-wrap">
+                <input id="coordPw" class="input" type="password" autocomplete="current-password" required>
+                <button type="button" class="pw-toggle" data-for="coordPw" aria-label="Show password">Show</button>
+              </div>
+            </div>
+            <div class="alert alert-danger hidden" data-error role="alert"></div>
+            <button class="btn btn-primary btn-block" type="submit">Sign in to the console</button>
+          </form>
+
+          <div class="divider"></div>
+          <p class="fine" id="fineDriver">Accounts are created by SetuHaul operations. Forgot your password? Ask your coordinator.
+            Demo drivers: <code>90000100NN</code>, e.g. <code>9000010001</code>.</p>
+          <p class="fine hidden" id="fineCoordinator">For operations staff. The console shows trucks that are about to miss
+            their slot, facility plans, swap approvals and escalations.</p>
+        </div>
+
+        <!-- First sign-in with a temporary password -->
+        <form id="newPwPanel" class="stack hidden" novalidate>
+          <div>
+            <h2 style="margin:0 0 4px;font-size:20px">Set a new password</h2>
+            <p class="sub" style="margin:0">8+ characters with an uppercase letter, a lowercase letter, a number and a symbol.</p>
+          </div>
+          <div class="field"><label for="np1">New password</label><input id="np1" class="input" type="password" autocomplete="new-password" required></div>
+          <div class="field"><label for="np2">Confirm new password</label><input id="np2" class="input" type="password" autocomplete="new-password" required></div>
+          <div class="alert alert-danger hidden" data-error role="alert"></div>
+          <button class="btn btn-primary btn-block" type="submit">Save and continue</button>
+          <button class="btn btn-ghost" type="button" id="npBack">Back to sign in</button>
+        </form>
+      </div>
+    </aside>
   </div>
+</main>
 
+<footer>
+  <span>© SetuHaul Logistics · Demo build on synthetic data (operating day 2026-08-04)</span>
+  <span>Sign-in by Amazon Cognito · Every booking is checked by the scheduling engine, not the AI</span>
+</footer>
+
+<script src="/common.js"></script>
 <script>
-const logEl = document.getElementById('log');
-const driverBadge = document.getElementById('driverBadge');
-const switchDriverBtn = document.getElementById('switchDriver');
-const msgEl = document.getElementById('msg');
-const sendBtn = document.getElementById('send');
-const escalatedBanner = document.getElementById('escalatedBanner');
-const errorBanner = document.getElementById('errorBanner');
-const form = document.getElementById('composer');
+const { $, session, homeFor, errorDetail } = SH;
+$('brandLink').prepend(SH.brandMark());
 
-let driverId = localStorage.getItem('setuhaul_driver_id') || null;
-let driverMessageCount = 0;
+let role = 'driver';
+let challenge = null; // { phone, session } while Cognito requires a new password
 
-const SENDER_ROW_CLASS = { DRIVER: 'driver', AGENT: 'agent', SYSTEM: 'system', OPERATIONS: 'system', WAREHOUSE: 'system' };
-
-// Two distinct chip sets, shown inline under the specific bot message they
-// answer -- language first (the bot's opening message asks only this), then
-// issue chips under the bot's second message (the grounded greeting that
-// asks what's going on). Never both at once, never pinned to the composer.
-const LANGUAGE_CHIPS = [
-  { label: 'English', text: 'Please continue in English' },
-  { label: 'हिंदी', text: 'हिंदी में बात करें' },
-];
-const ISSUE_CHIPS = [
-  { label: '🔧 Vehicle breakdown', text: 'My vehicle broke down' },
-  { label: '🚦 Stuck in traffic', text: "I'm stuck in traffic and running late" },
-  { label: '⚠️ Accident', text: "I've been in an accident" },
-  { label: '💬 Something else', text: 'Something else' },
-];
-
-function showError(text) {
-  errorBanner.textContent = text;
-  errorBanner.classList.add('show');
-}
-function clearError() {
-  errorBanner.classList.remove('show');
-}
-
-function scrollToBottom() {
-  logEl.scrollTop = logEl.scrollHeight;
-}
-
-function renderEmptyState(text) {
-  logEl.innerHTML = `<div class="empty-state">${text}</div>`;
-}
-
-function addMessage(sender, text) {
-  logEl.querySelector('.empty-state')?.remove();
-  const row = document.createElement('div');
-  row.className = 'row ' + (SENDER_ROW_CLASS[sender] || 'agent');
-  const bubble = document.createElement('div');
-  bubble.className = 'bubble';
-  bubble.textContent = text;
-  row.appendChild(bubble);
-  logEl.appendChild(row);
-  scrollToBottom();
-  return row;
-}
-
-function addTypingIndicator() {
-  const row = document.createElement('div');
-  row.className = 'row agent';
-  row.id = 'typingRow';
-  row.innerHTML = '<div class="bubble typing"><span></span><span></span><span></span></div>';
-  logEl.appendChild(row);
-  scrollToBottom();
-}
-function removeTypingIndicator() {
-  document.getElementById('typingRow')?.remove();
-}
-
-function setEscalated(isEscalated) {
-  escalatedBanner.classList.toggle('show', !!isEscalated);
-}
-
-function updateDriverBadge() {
-  if (driverId) {
-    driverBadge.textContent = driverId;
-    driverBadge.style.display = '';
-    switchDriverBtn.style.display = '';
-  } else {
-    driverBadge.style.display = 'none';
-    switchDriverBtn.style.display = 'none';
+function selectRole(next, focus = true) {
+  role = next === 'coordinator' ? 'coordinator' : 'driver';
+  for (const r of ['driver', 'coordinator']) {
+    const on = r === role;
+    const tab = $('tab-' + r);
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+    $('panel-' + r).classList.toggle('hidden', !on);
+    $(r === 'driver' ? 'fineDriver' : 'fineCoordinator').classList.toggle('hidden', !on);
   }
+  const url = new URL(location.href);
+  url.searchParams.set('role', role);
+  url.searchParams.delete('reason');
+  history.replaceState(null, '', url);
+  if (focus) (role === 'driver' ? $('phone') : $('email')).focus();
 }
 
-function removeInlineChips() {
-  logEl.querySelector('.chips-inline')?.remove();
-}
-
-function addInlineChips(afterRow, chips, kind) {
-  removeInlineChips();
-  const row = document.createElement('div');
-  row.className = 'chips-inline';
-  chips.forEach(c => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'chip' + (kind ? ' ' + kind : '');
-    btn.textContent = c.label;
-    btn.addEventListener('click', () => {
-      removeInlineChips();
-      msgEl.value = c.text;
-      form.requestSubmit();
-    });
-    row.appendChild(btn);
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => selectRole(tab.dataset.role));
+  tab.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const next = role === 'driver' ? 'coordinator' : 'driver';
+      selectRole(next, false);
+      $('tab-' + next).focus();
+    }
   });
-  afterRow.insertAdjacentElement('afterend', row);
-  scrollToBottom();
-}
-
-// The bot's opening message (turn 1) only asks language; its second message
-// (turn 2) is the grounded greeting asking what's going on. Map that onto
-// driverMessageCount so the right chip set (color-coded: cyan for language,
-// amber for issue) lands under the right bubble.
-function attachChipsForTurn(row, lastSender) {
-  if (lastSender !== 'AGENT') return;
-  if (driverMessageCount === 1) addInlineChips(row, LANGUAGE_CHIPS, 'lang');
-  else if (driverMessageCount === 2) addInlineChips(row, ISSUE_CHIPS, 'issue');
-}
-
-// Matches "DRV001", "drv1", "DRV 12", etc. and normalizes to the DRV0xx
-// format the backend's seed data uses -- this is a pure client-side parse,
-// nothing is sent to the backend until a driver ID has been recognized.
-function extractDriverId(text) {
-  const m = text.match(/\bDRV[\s-]?0*(\d{1,4})\b/i);
-  if (!m) return null;
-  return 'DRV' + m[1].padStart(3, '0');
-}
-
-function showIdGateGreeting() {
-  logEl.innerHTML = '';
-  addMessage('AGENT', "Hi! I'm the SetuHaul driver assistant. What's your Driver ID? (e.g. DRV001)");
-}
-
-async function loadHistory() {
-  logEl.innerHTML = '';
-  driverMessageCount = 0;
-  try {
-    const res = await fetch(`/chat/history/${encodeURIComponent(driverId)}`);
-    if (!res.ok) throw new Error('history request failed');
-    const data = await res.json();
-    if (!data.messages || data.messages.length === 0) {
-      renderEmptyState('Say hi to get started.');
-    } else {
-      let lastRow = null;
-      data.messages.forEach(m => { lastRow = addMessage(m.sender_type, m.message_text); });
-      driverMessageCount = data.messages.filter(m => m.sender_type === 'DRIVER').length;
-      const lastSender = data.messages[data.messages.length - 1].sender_type;
-      attachChipsForTurn(lastRow, lastSender);
-    }
-    setEscalated(data.thread_status === 'ESCALATED');
-  } catch (e) {
-    showError('Could not load conversation history.');
-  }
-}
-
-async function sendToBackend(text) {
-  driverMessageCount += 1;
-  sendBtn.disabled = true;
-  addTypingIndicator();
-
-  try {
-    const res = await fetch('/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ driver_id: driverId, message: text }),
-    });
-    removeTypingIndicator();
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      showError(body.detail || `Request failed (${res.status}).`);
-      return;
-    }
-    const data = await res.json();
-    const row = addMessage('AGENT', data.reply);
-    setEscalated(data.escalated);
-    attachChipsForTurn(row, 'AGENT');
-  } catch (err) {
-    removeTypingIndicator();
-    showError('Network error -- is the server running?');
-  } finally {
-    sendBtn.disabled = false;
-  }
-}
-
-switchDriverBtn.addEventListener('click', () => {
-  localStorage.removeItem('setuhaul_driver_id');
-  driverId = null;
-  driverMessageCount = 0;
-  updateDriverBadge();
-  clearError();
-  setEscalated(false);
-  showIdGateGreeting();
-  msgEl.focus();
 });
 
-form.addEventListener('submit', async (e) => {
+document.querySelectorAll('.pw-toggle').forEach(btn => btn.addEventListener('click', () => {
+  const input = $(btn.dataset.for);
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  btn.textContent = show ? 'Hide' : 'Show';
+  btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+}));
+
+function setError(form, text) {
+  const box = form.querySelector('[data-error]');
+  box.textContent = text || '';
+  box.classList.toggle('hidden', !text);
+}
+
+function notice(text, kind) {
+  const n = $('notice');
+  n.className = 'alert ' + (kind || 'alert-info') + (text ? '' : ' hidden');
+  n.textContent = text || '';
+}
+
+function normalizePhone(raw) {
+  const digits = raw.replace(/\D/g, '');
+  if (raw.trim().startsWith('+')) return '+' + digits;
+  if (digits.length === 10) return '+91' + digits;
+  if (digits.length === 12 && digits.startsWith('91')) return '+' + digits;
+  return null;
+}
+
+async function withBusy(btn, busyText, fn) {
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.replaceChildren(SH.el('span', { class: 'spinner', 'aria-hidden': 'true' }), ' ' + busyText);
+  try { return await fn(); } finally { btn.disabled = false; btn.textContent = label; }
+}
+
+async function signIn(form, username, password) {
+  setError(form, '');
+  notice('');
+  await withBusy(form.querySelector('button[type=submit]'), 'Signing in…', async () => {
+    try {
+      const res = await fetch('/auth/login', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: username, password }),
+      });
+      if (!res.ok) return setError(form, await errorDetail(res));
+      const data = await res.json();
+      if (data.challenge === 'NEW_PASSWORD_REQUIRED') {
+        challenge = { phone: data.phone, session: data.session };
+        $('signinPanel').classList.add('hidden');
+        $('newPwPanel').classList.remove('hidden');
+        $('np1').focus();
+        return;
+      }
+      location.replace(homeFor(data.role));
+    } catch (_) {
+      setError(form, 'Network error. Check your connection and try again.');
+    }
+  });
+}
+
+$('panel-driver').addEventListener('submit', (e) => {
   e.preventDefault();
-  const text = msgEl.value.trim();
-  if (!text) return;
+  const phone = normalizePhone($('phone').value);
+  if (!phone) return setError(e.target, 'Enter your 10-digit mobile number.');
+  if (!$('driverPw').value) return setError(e.target, 'Enter your password.');
+  signIn(e.target, phone, $('driverPw').value);
+});
 
-  clearError();
-  removeInlineChips();
-  addMessage('DRIVER', text);
-  msgEl.value = '';
-  msgEl.style.height = 'auto';
+$('panel-coordinator').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const email = $('email').value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return setError(e.target, 'Enter your work email.');
+  if (!$('coordPw').value) return setError(e.target, 'Enter your password.');
+  signIn(e.target, email, $('coordPw').value);
+});
 
-  if (!driverId) {
-    // Identity gate: parse a driver ID out of what they typed, client-side
-    // only -- nothing hits the backend until we have one.
-    const extracted = extractDriverId(text);
-    if (!extracted) {
-      addMessage('AGENT', "Sorry, I didn't catch a driver ID there -- please enter it like DRV001.");
-      return;
-    }
-    driverId = extracted;
-    localStorage.setItem('setuhaul_driver_id', driverId);
-    updateDriverBadge();
-    // Send their original message as-is: if they said "DRV005, my truck
-    // broke down" the backend's existing first-turn handling already deals
-    // with a concrete issue stated up front, grounded in real shipment data.
-    await sendToBackend(text);
-    return;
+$('newPwPanel').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const p1 = $('np1').value, p2 = $('np2').value;
+  if (p1.length < 8) return setError(form, 'Use at least 8 characters.');
+  if (p1 !== p2) return setError(form, "The passwords don't match.");
+  setError(form, '');
+  await withBusy(form.querySelector('button[type=submit]'), 'Saving…', async () => {
+    try {
+      const res = await fetch('/auth/new-password', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...challenge, new_password: p1 }),
+      });
+      if (!res.ok) return setError(form, await errorDetail(res));
+      location.replace(homeFor((await res.json()).role));
+    } catch (_) { setError(form, 'Network error. Try again.'); }
+  });
+});
+
+$('npBack').addEventListener('click', () => {
+  challenge = null;
+  $('newPwPanel').classList.add('hidden');
+  $('signinPanel').classList.remove('hidden');
+});
+
+(async function boot() {
+  const params = new URLSearchParams(location.search);
+  const reason = params.get('reason');
+  selectRole(params.get('role'), false);
+  if (reason === 'expired') notice('Your session ended. Please sign in again.', 'alert-warn');
+  else if (reason === 'signed-out') notice('You have signed out.', 'alert-ok');
+
+  const s = await session();
+  if (s.authenticated) return location.replace(homeFor(s.role));
+  if (s.error) notice(s.error, 'alert-danger');
+  if (window.matchMedia('(min-width: 941px)').matches) {
+    (role === 'driver' ? $('phone') : $('email')).focus({ preventScroll: true });
   }
-
-  await sendToBackend(text);
-});
-
-msgEl.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    form.requestSubmit();
-  }
-});
-msgEl.addEventListener('input', () => {
-  msgEl.style.height = 'auto';
-  msgEl.style.height = Math.min(msgEl.scrollHeight, 120) + 'px';
-});
-
-updateDriverBadge();
-if (driverId) {
-  loadHistory();
-} else {
-  showIdGateGreeting();
-}
+})();
 </script>
 </body>
 </html>

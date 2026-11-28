@@ -33,10 +33,25 @@ def test_only_one_appointment_wins_a_contested_slot(db_path):
     assert slot is not None, "seed data must contain at least one open slot"
     slot_id = slot["slot_id"]
 
+    # Competitors must be genuinely eligible for this slot (same facility,
+    # compatible dock, unload fits): booking now enforces compatibility, and
+    # this test is about the race, not about validation.
     shipment_ids = [
         r["shipment_id"]
         for r in conn.execute(
-            "SELECT shipment_id FROM shipments WHERE current_status NOT IN ('COMPLETED','CANCELLED') LIMIT 8"
+            """
+            SELECT s.shipment_id
+            FROM shipments s, appointment_slots sl JOIN docks d ON d.dock_id = sl.dock_id
+            WHERE sl.slot_id = ?
+              AND s.current_status NOT IN ('COMPLETED','CANCELLED')
+              AND s.destination_facility_id = sl.facility_id
+              AND s.required_dock_type IN ('ANY', d.dock_type)
+              AND (s.temperature_control_required = 0 OR d.supports_refrigerated = 1)
+              AND s.load_weight_kg <= d.max_vehicle_weight_kg
+              AND s.expected_unload_min <= (julianday(sl.slot_end_ts) - julianday(sl.slot_start_ts)) * 1440
+            LIMIT 8
+            """,
+            (slot_id,),
         ).fetchall()
     ]
     conn.close()
@@ -86,12 +101,12 @@ def test_hold_then_request_is_still_race_safe(db_path):
     from app.errors import SlotUnavailable
 
     conn_a = get_connection()
-    hold_a = svc.hold_slot(conn_a, "SHP1002", slot_id, "THR001")
+    hold_a = svc.hold_slot(conn_a, "SHP1003", slot_id, "THR001")  # 45-min unload fits one slot
     conn_a.close()
 
     conn_b = get_connection()
     try:
-        svc.hold_slot(conn_b, "SHP1003", slot_id, "THR002")
+        svc.hold_slot(conn_b, "SHP1004", slot_id, "THR002")
         raised = False
     except SlotUnavailable:
         raised = True
@@ -100,6 +115,6 @@ def test_hold_then_request_is_still_race_safe(db_path):
     assert raised, "second driver must not be able to hold an already-held slot"
 
     conn_c = get_connection()
-    appt = svc.request_appointment(conn_c, "SHP1002", slot_id, hold_id=hold_a["hold_id"])
+    appt = svc.request_appointment(conn_c, "SHP1003", slot_id, hold_id=hold_a["hold_id"])
     conn_c.close()
     assert appt["appointment_status"] == "PENDING_CONFIRMATION"

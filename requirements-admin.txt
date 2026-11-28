@@ -1,0 +1,5 @@
+# Only for scripts/provision_drivers.py (run with an admin AWS profile).
+# The web app itself does not need boto3 or AWS credentials.
+-r requirements.txt
+boto3==1.44.13
+botocore[crt]
