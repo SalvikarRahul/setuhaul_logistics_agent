@@ -15,8 +15,13 @@ _create_lock = threading.Lock()
 
 
 def get_db_path() -> Path:
-    override = os.environ.get("SETUHAUL_DB_PATH")
-    return Path(override) if override else DEFAULT_DB_PATH
+    override = (os.environ.get("SETUHAUL_DB_PATH") or "").strip()
+    if override:
+        return Path(override)
+    if os.environ.get("VERCEL"):
+        # Serverless: the bundle is read-only, only /tmp is writable (and ephemeral).
+        return Path("/tmp/setuhaul.db")
+    return DEFAULT_DB_PATH
 
 
 def ensure_database(path: Path | None = None) -> Path:

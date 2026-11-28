@@ -5,6 +5,13 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
+# Values pasted into a hosting dashboard (Vercel, Render) often pick up a stray
+# tab, space or newline. Strip them so a pasted secret or ID still works.
+for _k, _v in list(os.environ.items()):
+    if _k.startswith(("OPENROUTER_", "COGNITO_", "SETUHAUL_", "LLM_", "RATE_", "TURN_", "MAX_",
+                      "COORDINATOR_", "DEFAULT_COUNTRY")) and _v != _v.strip():
+        os.environ[_k] = _v.strip()
+
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY")
 OPENROUTER_BASE_URL = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "anthropic/claude-3.5-sonnet")
