@@ -24,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-SEED_DB = ROOT / "data" / "setuhaul_freight_operations.db"
+SEED_DB = ROOT / "data" / "setuhaul_seed.db"
 
 METRICS = [
     ("priority_weighted_wait", "Priority-weighted wait (min)"),

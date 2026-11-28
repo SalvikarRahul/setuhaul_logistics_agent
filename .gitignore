@@ -22,3 +22,8 @@ build/
 *.db-journal
 *.db-wal
 *.db-shm
+
+# Working SQLite DB (created from data/setuhaul_seed.db at first start) and its backups
+data/setuhaul_freight_operations.db
+data/*.bak.db
+data/*.tmp

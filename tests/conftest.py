@@ -7,7 +7,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-BASE_DB = ROOT / "data" / "setuhaul_freight_operations.db"
+BASE_DB = ROOT / "data" / "setuhaul_seed.db"  # pristine seed, never the working DB
 
 
 @pytest.fixture()

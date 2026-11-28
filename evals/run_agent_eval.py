@@ -23,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-SEED_DB = ROOT / "data" / "setuhaul_freight_operations.db"
+SEED_DB = ROOT / "data" / "setuhaul_seed.db"
 CASES = Path(__file__).with_name("driver_messages.jsonl")
 
 

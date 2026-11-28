@@ -1,4 +1,4 @@
-"""Create (or update) a coordinator account for the console at /ops.html.
+"""Create (or update) a coordinator account for the console (/ops.html, signed in from /).
 
 Coordinators sign in with email + password and must be in the Cognito group
 named by COORDINATOR_GROUP (default "coordinators"). The group is created if
@@ -71,7 +71,7 @@ def main() -> int:
             cognito.admin_set_user_password(UserPoolId=pool, Username=username, Password=password, Permanent=True)
             print(f"created {email}")
         cognito.admin_add_user_to_group(UserPoolId=pool, Username=username, GroupName=group)
-        print(f"{email} is in group {group}. Sign in at /ops.html")
+        print(f"{email} is in group {group}. Sign in at /?role=coordinator")
     except ClientError as e:
         err = e.response["Error"]
         print(f"FAILED {err['Code']}: {err['Message']}", file=sys.stderr)
