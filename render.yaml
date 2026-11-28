@@ -14,3 +14,11 @@ services:
         value: https://openrouter.ai/api/v1
       - key: OPENROUTER_MODEL
         value: anthropic/claude-sonnet-4.5
+      - key: COGNITO_REGION
+        value: ap-southeast-2
+      - key: COGNITO_USER_POOL_ID
+        sync: false
+      - key: COGNITO_CLIENT_ID
+        sync: false
+      - key: COGNITO_CLIENT_SECRET
+        sync: false

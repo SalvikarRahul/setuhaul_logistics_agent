@@ -184,6 +184,37 @@ TOOLS = [
 ]
 
 
+def _ownership_violation(conn: sqlite3.Connection, driver_id: str, arguments: dict) -> str | None:
+    """Authorization gate. The model picks shipment_id / hold_id itself (and a
+    driver could try to talk it into using someone else's), so every such
+    argument is checked against the authenticated driver before any tool runs.
+    Returns a reason string if the call must be refused, else None.
+    """
+    shipment_id = arguments.get("shipment_id")
+    if shipment_id is not None:
+        owner = conn.execute(
+            "SELECT driver_id FROM shipments WHERE shipment_id = ?", (shipment_id,)
+        ).fetchone()
+        # Unknown IDs fall through, so the service layer returns its normal
+        # ShipmentNotFound error and the model can recover.
+        if owner is not None and owner["driver_id"] != driver_id:
+            return f"shipment {shipment_id} does not belong to the signed-in driver"
+
+    hold_id = arguments.get("hold_id")
+    if hold_id is not None:
+        owner = conn.execute(
+            """
+            SELECT s.driver_id FROM slot_holds h
+            JOIN shipments s ON s.shipment_id = h.shipment_id
+            WHERE h.hold_id = ?
+            """,
+            (hold_id,),
+        ).fetchone()
+        if owner is not None and owner["driver_id"] != driver_id:
+            return f"hold {hold_id} does not belong to the signed-in driver"
+    return None
+
+
 def call_tool(conn: sqlite3.Connection, driver_id: str, thread_id: str, name: str, arguments: dict) -> dict:
     """Execute one tool call. Always returns a JSON-serialisable dict, never
     raises -- errors are surfaced as {"error": ...} so the model can react
@@ -191,6 +222,10 @@ def call_tool(conn: sqlite3.Connection, driver_id: str, thread_id: str, name: st
     whole turn crashing.
     """
     try:
+        denied = _ownership_violation(conn, driver_id, arguments)
+        if denied:
+            return {"error": "Forbidden", "message": denied}
+
         if name == "list_active_shipments":
             return {
                 "driver": svc.get_driver_profile(conn, driver_id),

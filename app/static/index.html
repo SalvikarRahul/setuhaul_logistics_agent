@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SetuHaul Driver Chat</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%9A%9A%3C/text%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #0a0e1a;
@@ -240,6 +241,70 @@
   .chip:hover { border-color: var(--accent); transform: translateY(-1px); }
   .chip.lang { background: var(--lang-tint); border-color: var(--lang-border); color: var(--lang-border); }
   .chip.issue { background: var(--issue-tint); border-color: var(--issue-border); color: var(--issue-border); }
+
+  /* ---- Sign-in ---- */
+  .hidden { display: none !important; }
+  .auth-view {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    overflow-y: auto;
+  }
+  .auth-card {
+    width: 100%;
+    max-width: 360px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .auth-card h1 { margin: 0; font-size: 20px; }
+  .auth-card p.hint { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: 0.02em; }
+  .phone-input { display: flex; align-items: stretch; }
+  .phone-input .cc {
+    display: flex; align-items: center;
+    padding: 0 12px;
+    border: 1px solid var(--border); border-right: none;
+    border-radius: 10px 0 0 10px;
+    background: var(--panel-2); color: var(--muted);
+    font-size: 15px; font-weight: 600;
+  }
+  .auth-card input {
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    font-size: 15px;
+    font-family: inherit;
+  }
+  .phone-input input { border-radius: 0 10px 10px 0; letter-spacing: 0.03em; }
+  .auth-card input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .auth-card button[type="submit"] {
+    padding: 12px;
+    border-radius: 10px;
+    border: none;
+    background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: var(--accent-text);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(79, 70, 229, 0.3);
+  }
+  .auth-card button[type="submit"]:disabled { opacity: .6; cursor: default; }
+  .auth-error {
+    font-size: 13px;
+    color: var(--escalated-text);
+    background: var(--escalated);
+    border-left: 4px solid var(--escalated-text);
+    padding: 8px 12px;
+    border-radius: 6px;
+  }
+  .auth-loading { margin: auto; color: var(--muted); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -247,35 +312,84 @@
     <header>
       <span class="title">SetuHaul</span>
       <span class="sub">Driver Chat</span>
-      <span id="driverBadge" class="driver-badge" style="display:none"></span>
-      <button type="button" id="switchDriver" class="switch-btn" style="display:none">Switch driver</button>
+      <span id="driverBadge" class="driver-badge hidden"></span>
+      <button type="button" id="signOut" class="switch-btn hidden">Sign out</button>
     </header>
-    <div id="escalatedBanner" class="escalated-banner">This conversation has been escalated to a human coordinator.</div>
-    <div id="errorBanner" class="error-banner"></div>
-    <div id="log"></div>
-    <form id="composer">
-      <textarea id="msg" rows="1" placeholder="Type a message..." autocomplete="off"></textarea>
-      <button id="send" type="submit">Send</button>
-    </form>
+
+    <!-- Shown while we check for an existing session -->
+    <div id="bootView" class="auth-view"><div class="auth-loading">Loading…</div></div>
+
+    <!-- Sign-in: mobile number + password, verified by Amazon Cognito -->
+    <div id="loginView" class="auth-view hidden">
+      <form id="loginForm" class="auth-card" novalidate>
+        <h1>Driver sign in</h1>
+        <p class="hint">Use the mobile number registered with SetuHaul operations.</p>
+        <div class="field">
+          <label for="phone">Mobile number</label>
+          <div class="phone-input">
+            <span class="cc">+91</span>
+            <input id="phone" name="username" type="tel" inputmode="numeric"
+                   autocomplete="username" placeholder="9000010001" maxlength="16" required>
+          </div>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <div id="loginError" class="auth-error hidden" role="alert"></div>
+        <button id="loginBtn" type="submit">Sign in</button>
+      </form>
+    </div>
+
+    <!-- First sign-in with a temporary password: Cognito requires a new one -->
+    <div id="newPasswordView" class="auth-view hidden">
+      <form id="newPasswordForm" class="auth-card" novalidate>
+        <h1>Set a new password</h1>
+        <p class="hint">8+ characters with an uppercase letter, a lowercase letter, a number and a symbol.</p>
+        <div class="field">
+          <label for="newPassword">New password</label>
+          <input id="newPassword" type="password" autocomplete="new-password" required>
+        </div>
+        <div class="field">
+          <label for="newPassword2">Confirm new password</label>
+          <input id="newPassword2" type="password" autocomplete="new-password" required>
+        </div>
+        <div id="newPasswordError" class="auth-error hidden" role="alert"></div>
+        <button id="newPasswordBtn" type="submit">Save and continue</button>
+      </form>
+    </div>
+
+    <!-- Chat -->
+    <div id="chatView" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0">
+      <div id="escalatedBanner" class="escalated-banner">This conversation has been escalated to a human coordinator.</div>
+      <div id="errorBanner" class="error-banner"></div>
+      <div id="log"></div>
+      <form id="composer">
+        <textarea id="msg" rows="1" placeholder="Type a message..." autocomplete="off"></textarea>
+        <button id="send" type="submit">Send</button>
+      </form>
+    </div>
   </div>
 
 <script>
-const logEl = document.getElementById('log');
-const driverBadge = document.getElementById('driverBadge');
-const switchDriverBtn = document.getElementById('switchDriver');
-const msgEl = document.getElementById('msg');
-const sendBtn = document.getElementById('send');
-const escalatedBanner = document.getElementById('escalatedBanner');
-const errorBanner = document.getElementById('errorBanner');
-const form = document.getElementById('composer');
+const $ = (id) => document.getElementById(id);
+const logEl = $('log');
+const driverBadge = $('driverBadge');
+const signOutBtn = $('signOut');
+const msgEl = $('msg');
+const sendBtn = $('send');
+const escalatedBanner = $('escalatedBanner');
+const errorBanner = $('errorBanner');
+const form = $('composer');
 
-let driverId = localStorage.getItem('setuhaul_driver_id') || null;
+const VIEWS = ['bootView', 'loginView', 'newPasswordView', 'chatView'];
 let driverMessageCount = 0;
+let pendingChallenge = null; // { phone, session } while a new password is required
 
 const SENDER_ROW_CLASS = { DRIVER: 'driver', AGENT: 'agent', SYSTEM: 'system', OPERATIONS: 'system', WAREHOUSE: 'system' };
 
 // Two distinct chip sets, shown inline under the specific bot message they
-// answer -- language first (the bot's opening message asks only this), then
+// answer: language first (the bot's opening message asks only this), then
 // issue chips under the bot's second message (the grounded greeting that
 // asks what's going on). Never both at once, never pinned to the composer.
 const LANGUAGE_CHIPS = [
@@ -288,6 +402,172 @@ const ISSUE_CHIPS = [
   { label: '⚠️ Accident', text: "I've been in an accident" },
   { label: '💬 Something else', text: 'Something else' },
 ];
+
+// ---------------------------------------------------------------------------
+// View switching
+// ---------------------------------------------------------------------------
+
+function showView(name) {
+  VIEWS.forEach(v => $(v).classList.toggle('hidden', v !== name));
+}
+
+function setSignedIn(me) {
+  if (me) {
+    driverBadge.textContent = `${me.driver_name} · ${me.driver_id}`;
+    driverBadge.classList.remove('hidden');
+    signOutBtn.classList.remove('hidden');
+  } else {
+    driverBadge.classList.add('hidden');
+    signOutBtn.classList.add('hidden');
+  }
+}
+
+function showLogin(message) {
+  setSignedIn(null);
+  setEscalated(false);
+  clearError();
+  logEl.innerHTML = '';
+  driverMessageCount = 0;
+  pendingChallenge = null;
+  $('password').value = '';
+  setAuthError('loginError', message || '');
+  showView('loginView');
+  ($('phone').value ? $('password') : $('phone')).focus();
+}
+
+async function enterChat(me) {
+  setSignedIn(me);
+  showView('chatView');
+  await loadHistory(me);
+  msgEl.focus();
+}
+
+function setAuthError(id, text) {
+  const el = $(id);
+  el.textContent = text;
+  el.classList.toggle('hidden', !text);
+}
+
+// ---------------------------------------------------------------------------
+// API helper: cookies carry the session; on 401 try one silent refresh.
+// ---------------------------------------------------------------------------
+
+// /auth/session always answers 200: {authenticated, driver_id, driver_name}
+// and refreshes an expired token server-side, so a signed-out visitor
+// never produces red 401s in the console.
+let refreshing = null;
+async function tryRefresh() {
+  refreshing ??= fetch('/auth/session', { credentials: 'same-origin' })
+    .then(r => (r.ok ? r.json() : null))
+    .then(s => (s && s.authenticated ? s : null))
+    .catch(() => null)
+    .finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function api(path, options = {}) {
+  const opts = { credentials: 'same-origin', ...options };
+  let res = await fetch(path, opts);
+  if (res.status === 401 && !path.startsWith('/auth/')) {
+    const me = await tryRefresh();
+    if (me) res = await fetch(path, opts);
+  }
+  if (res.status === 401 && !path.startsWith('/auth/')) {
+    showLogin('Your session has expired. Please sign in again.');
+    throw new Error('unauthenticated');
+  }
+  return res;
+}
+
+async function postJson(path, body) {
+  return api(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+async function errorDetail(res) {
+  const body = await res.json().catch(() => ({}));
+  if (typeof body.detail === 'string') return body.detail;
+  return `Request failed (${res.status}).`;
+}
+
+// ---------------------------------------------------------------------------
+// Sign in
+// ---------------------------------------------------------------------------
+
+function normalizePhoneInput(raw) {
+  const digits = raw.replace(/\D/g, '');
+  if (raw.trim().startsWith('+')) return '+' + digits;
+  if (digits.length === 10) return '+91' + digits;
+  if (digits.length === 12 && digits.startsWith('91')) return '+' + digits;
+  return null;
+}
+
+$('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const phone = normalizePhoneInput($('phone').value);
+  const password = $('password').value;
+  if (!phone) return setAuthError('loginError', 'Enter your 10-digit mobile number.');
+  if (!password) return setAuthError('loginError', 'Enter your password.');
+
+  setAuthError('loginError', '');
+  const btn = $('loginBtn');
+  btn.disabled = true;
+  btn.textContent = 'Signing in…';
+  try {
+    const res = await postJson('/auth/login', { phone, password });
+    if (!res.ok) return setAuthError('loginError', await errorDetail(res));
+    const data = await res.json();
+    if (data.challenge === 'NEW_PASSWORD_REQUIRED') {
+      pendingChallenge = { phone: data.phone, session: data.session };
+      setAuthError('newPasswordError', '');
+      showView('newPasswordView');
+      $('newPassword').focus();
+      return;
+    }
+    $('password').value = '';
+    await enterChat(data);
+  } catch (err) {
+    setAuthError('loginError', 'Network error. Is the server running?');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Sign in';
+  }
+});
+
+$('newPasswordForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const p1 = $('newPassword').value;
+  const p2 = $('newPassword2').value;
+  if (p1.length < 8) return setAuthError('newPasswordError', 'Use at least 8 characters.');
+  if (p1 !== p2) return setAuthError('newPasswordError', "Passwords don't match.");
+  if (!pendingChallenge) return showLogin('Please sign in again.');
+
+  const btn = $('newPasswordBtn');
+  btn.disabled = true;
+  try {
+    const res = await postJson('/auth/new-password', { ...pendingChallenge, new_password: p1 });
+    if (!res.ok) return setAuthError('newPasswordError', await errorDetail(res));
+    pendingChallenge = null;
+    $('newPassword').value = $('newPassword2').value = $('password').value = '';
+    await enterChat(await res.json());
+  } catch (err) {
+    setAuthError('newPasswordError', 'Network error. Is the server running?');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+signOutBtn.addEventListener('click', async () => {
+  try { await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (_) {}
+  showLogin();
+});
+
+// ---------------------------------------------------------------------------
+// Chat
+// ---------------------------------------------------------------------------
 
 function showError(text) {
   errorBanner.textContent = text;
@@ -302,7 +582,11 @@ function scrollToBottom() {
 }
 
 function renderEmptyState(text) {
-  logEl.innerHTML = `<div class="empty-state">${text}</div>`;
+  logEl.innerHTML = '';
+  const el = document.createElement('div');
+  el.className = 'empty-state';
+  el.textContent = text;
+  logEl.appendChild(el);
 }
 
 function addMessage(sender, text) {
@@ -327,22 +611,11 @@ function addTypingIndicator() {
   scrollToBottom();
 }
 function removeTypingIndicator() {
-  document.getElementById('typingRow')?.remove();
+  $('typingRow')?.remove();
 }
 
 function setEscalated(isEscalated) {
   escalatedBanner.classList.toggle('show', !!isEscalated);
-}
-
-function updateDriverBadge() {
-  if (driverId) {
-    driverBadge.textContent = driverId;
-    driverBadge.style.display = '';
-    switchDriverBtn.style.display = '';
-  } else {
-    driverBadge.style.display = 'none';
-    switchDriverBtn.style.display = 'none';
-  }
 }
 
 function removeInlineChips() {
@@ -371,47 +644,34 @@ function addInlineChips(afterRow, chips, kind) {
 
 // The bot's opening message (turn 1) only asks language; its second message
 // (turn 2) is the grounded greeting asking what's going on. Map that onto
-// driverMessageCount so the right chip set (color-coded: cyan for language,
-// amber for issue) lands under the right bubble.
+// driverMessageCount so the right chip set (cyan for language, amber for
+// issue) lands under the right bubble.
 function attachChipsForTurn(row, lastSender) {
   if (lastSender !== 'AGENT') return;
   if (driverMessageCount === 1) addInlineChips(row, LANGUAGE_CHIPS, 'lang');
   else if (driverMessageCount === 2) addInlineChips(row, ISSUE_CHIPS, 'issue');
 }
 
-// Matches "DRV001", "drv1", "DRV 12", etc. and normalizes to the DRV0xx
-// format the backend's seed data uses -- this is a pure client-side parse,
-// nothing is sent to the backend until a driver ID has been recognized.
-function extractDriverId(text) {
-  const m = text.match(/\bDRV[\s-]?0*(\d{1,4})\b/i);
-  if (!m) return null;
-  return 'DRV' + m[1].padStart(3, '0');
-}
-
-function showIdGateGreeting() {
-  logEl.innerHTML = '';
-  addMessage('AGENT', "Hi! I'm the SetuHaul driver assistant. What's your Driver ID? (e.g. DRV001)");
-}
-
-async function loadHistory() {
+async function loadHistory(me) {
   logEl.innerHTML = '';
   driverMessageCount = 0;
+  clearError();
   try {
-    const res = await fetch(`/chat/history/${encodeURIComponent(driverId)}`);
+    const res = await api('/chat/history');
     if (!res.ok) throw new Error('history request failed');
     const data = await res.json();
     if (!data.messages || data.messages.length === 0) {
-      renderEmptyState('Say hi to get started.');
+      const first = (me?.driver_name || '').split(' ')[0];
+      renderEmptyState(`Namaste${first ? ' ' + first : ''} 👋  Say hi to get started.`);
     } else {
       let lastRow = null;
       data.messages.forEach(m => { lastRow = addMessage(m.sender_type, m.message_text); });
       driverMessageCount = data.messages.filter(m => m.sender_type === 'DRIVER').length;
-      const lastSender = data.messages[data.messages.length - 1].sender_type;
-      attachChipsForTurn(lastRow, lastSender);
+      attachChipsForTurn(lastRow, data.messages[data.messages.length - 1].sender_type);
     }
     setEscalated(data.thread_status === 'ESCALATED');
   } catch (e) {
-    showError('Could not load conversation history.');
+    if (e.message !== 'unauthenticated') showError('Could not load conversation history.');
   }
 }
 
@@ -419,71 +679,31 @@ async function sendToBackend(text) {
   driverMessageCount += 1;
   sendBtn.disabled = true;
   addTypingIndicator();
-
   try {
-    const res = await fetch('/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ driver_id: driverId, message: text }),
-    });
+    const res = await postJson('/chat', { message: text });
     removeTypingIndicator();
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      showError(body.detail || `Request failed (${res.status}).`);
-      return;
-    }
+    if (!res.ok) return showError(await errorDetail(res));
     const data = await res.json();
     const row = addMessage('AGENT', data.reply);
     setEscalated(data.escalated);
     attachChipsForTurn(row, 'AGENT');
   } catch (err) {
     removeTypingIndicator();
-    showError('Network error -- is the server running?');
+    if (err.message !== 'unauthenticated') showError('Network error. Is the server running?');
   } finally {
     sendBtn.disabled = false;
   }
 }
 
-switchDriverBtn.addEventListener('click', () => {
-  localStorage.removeItem('setuhaul_driver_id');
-  driverId = null;
-  driverMessageCount = 0;
-  updateDriverBadge();
-  clearError();
-  setEscalated(false);
-  showIdGateGreeting();
-  msgEl.focus();
-});
-
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const text = msgEl.value.trim();
   if (!text) return;
-
   clearError();
   removeInlineChips();
   addMessage('DRIVER', text);
   msgEl.value = '';
   msgEl.style.height = 'auto';
-
-  if (!driverId) {
-    // Identity gate: parse a driver ID out of what they typed, client-side
-    // only -- nothing hits the backend until we have one.
-    const extracted = extractDriverId(text);
-    if (!extracted) {
-      addMessage('AGENT', "Sorry, I didn't catch a driver ID there -- please enter it like DRV001.");
-      return;
-    }
-    driverId = extracted;
-    localStorage.setItem('setuhaul_driver_id', driverId);
-    updateDriverBadge();
-    // Send their original message as-is: if they said "DRV005, my truck
-    // broke down" the backend's existing first-turn handling already deals
-    // with a concrete issue stated up front, grounded in real shipment data.
-    await sendToBackend(text);
-    return;
-  }
-
   await sendToBackend(text);
 });
 
@@ -498,12 +718,21 @@ msgEl.addEventListener('input', () => {
   msgEl.style.height = Math.min(msgEl.scrollHeight, 120) + 'px';
 });
 
-updateDriverBadge();
-if (driverId) {
-  loadHistory();
-} else {
-  showIdGateGreeting();
-}
+// ---------------------------------------------------------------------------
+// Boot: resume an existing session (cookie), else show sign-in.
+// ---------------------------------------------------------------------------
+
+(async function boot() {
+  localStorage.removeItem('setuhaul_driver_id'); // legacy, pre-login identity
+  try {
+    const res = await fetch('/auth/session', { credentials: 'same-origin' });
+    const s = res.ok ? await res.json() : {};
+    if (s.authenticated) return enterChat(s);
+    return showLogin(s.error || '');
+  } catch (_) {
+    showLogin('Cannot reach the server. Is it running?');
+  }
+})();
 </script>
 </body>
 </html>

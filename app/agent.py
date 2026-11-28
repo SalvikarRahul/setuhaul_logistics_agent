@@ -153,7 +153,7 @@ def _save_message(conn: sqlite3.Connection, thread_id: str, sender_type: str, te
     conn.commit()
 
 
-def _maybe_link_shipment(conn: sqlite3.Connection, thread_id: str, shipment_id: str | None) -> None:
+def _maybe_link_shipment(conn: sqlite3.Connection, driver_id: str, thread_id: str, shipment_id: str | None) -> None:
     """Best-effort only. shipment_id here comes straight from a tool call's
     arguments -- it might be a hallucinated or malformed ID (e.g. the model
     confusing an order_reference like "ORD-260804-004" for a shipment_id) that
@@ -164,7 +164,7 @@ def _maybe_link_shipment(conn: sqlite3.Connection, thread_id: str, shipment_id: 
     if not shipment_id:
         return
     exists = conn.execute(
-        "SELECT 1 FROM shipments WHERE shipment_id = ?", (shipment_id,)
+        "SELECT 1 FROM shipments WHERE shipment_id = ? AND driver_id = ?", (shipment_id, driver_id)
     ).fetchone()
     if not exists:
         return
@@ -216,7 +216,7 @@ def handle_driver_message(conn: sqlite3.Connection, driver_id: str, message_text
             result = call_tool(conn, driver_id, thread_id, tool_call.function.name, args)
             if tool_call.function.name == "escalate":
                 escalated = True
-            _maybe_link_shipment(conn, thread_id, args.get("shipment_id"))
+            _maybe_link_shipment(conn, driver_id, thread_id, args.get("shipment_id"))
             messages.append(
                 {
                     "role": "tool",
